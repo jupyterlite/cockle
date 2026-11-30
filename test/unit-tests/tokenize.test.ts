@@ -1,8 +1,10 @@
 import { Aliases } from '../../src/aliases';
 import {
   hasOpenQuote,
+  hasOpenSubstitution,
   isHeredocToken,
   isRedirectToken,
+  readCommandSubstitution,
   redirectOperator,
   splitRedirect,
   tokenize
@@ -722,6 +724,179 @@ describe('tokenize', () => {
       { offset: 5, value: 'a', quoted: [[0, 1]] },
       { offset: 9, value: 'b', quoted: [[0, 1]], singleQuoted: [[0, 1]] }
     ]);
+  });
+});
+
+describe('command substitution', () => {
+  test('should record a substitution in a token', () => {
+    expect(tokenize('echo $(date)')).toEqual([
+      { offset: 0, value: 'echo' },
+      {
+        offset: 5,
+        value: '$(date)',
+        substitutions: [{ start: 0, end: 7, command: 'date' }]
+      }
+    ]);
+  });
+
+  test('should keep a substitution raw and adjacent to a word', () => {
+    expect(tokenize('echo pre$(date)post')[1]).toEqual({
+      offset: 5,
+      value: 'pre$(date)post',
+      substitutions: [{ start: 3, end: 10, command: 'date' }]
+    });
+    // An operator ends before a substitution, as before any quoted or escaped word.
+    expect(tokenize('echo hi>$(cat f)')).toEqual([
+      { offset: 0, value: 'echo' },
+      { offset: 5, value: 'hi' },
+      { offset: 7, value: '>' },
+      {
+        offset: 8,
+        value: '$(cat f)',
+        substitutions: [{ start: 0, end: 8, command: 'cat f' }]
+      }
+    ]);
+  });
+
+  test('should record a substitution within double quotes', () => {
+    expect(tokenize('echo "a $(date) b"')[1]).toEqual({
+      offset: 5,
+      value: 'a $(date) b',
+      quoted: [[0, 11]],
+      substitutions: [{ start: 2, end: 9, command: 'date' }]
+    });
+  });
+
+  test('should not record a substitution within single quotes or after an escape', () => {
+    expect(tokenize("echo '$(date)'")[1]).toEqual({
+      offset: 5,
+      value: '$(date)',
+      quoted: [[0, 7]],
+      singleQuoted: [[0, 7]]
+    });
+    expect(tokenize('echo \\$(date)')[1]).toEqual({
+      offset: 5,
+      value: '$(date)',
+      quoted: [[0, 1]]
+    });
+    // Two backslashes leave one literal backslash, and the substitution still runs.
+    expect(tokenize('echo \\\\$(date)')[1]).toEqual({
+      offset: 5,
+      value: '\\$(date)',
+      quoted: [[0, 1]],
+      substitutions: [{ start: 1, end: 8, command: 'date' }]
+    });
+  });
+
+  test('should record nested substitutions and quoted parentheses', () => {
+    expect(tokenize('echo $(echo $(date))')[1]).toEqual({
+      offset: 5,
+      value: '$(echo $(date))',
+      substitutions: [{ start: 0, end: 15, command: 'echo $(date)' }]
+    });
+    expect(tokenize('echo $(echo ")")')[1]).toEqual({
+      offset: 5,
+      value: '$(echo ")")',
+      substitutions: [{ start: 0, end: 11, command: 'echo ")"' }]
+    });
+    expect(tokenize("echo $(echo '(')")[1]).toEqual({
+      offset: 5,
+      value: "$(echo '(')",
+      substitutions: [{ start: 0, end: 11, command: "echo '('" }]
+    });
+    expect(tokenize('echo $(echo \\) )')[1]).toEqual({
+      offset: 5,
+      value: '$(echo \\) )',
+      substitutions: [{ start: 0, end: 11, command: 'echo \\) ' }]
+    });
+  });
+
+  test('should not treat the content of a substitution as outer syntax', () => {
+    // The quotes and operators within the command must not close the outer double quote or split
+    // the token.
+    expect(tokenize('echo "x$(echo "y")z" -v')).toEqual([
+      { offset: 0, value: 'echo' },
+      {
+        offset: 5,
+        value: 'x$(echo "y")z',
+        quoted: [[0, 13]],
+        substitutions: [{ start: 1, end: 12, command: 'echo "y"' }]
+      },
+      { offset: 21, value: '-v' }
+    ]);
+    expect(tokenize('echo $(echo a; echo b)')[1].value).toBe('$(echo a; echo b)');
+  });
+
+  test('should skip a here document body containing a parenthesis', () => {
+    const source = 'echo "$(cat <<EOF\n)\nEOF\n)"';
+    expect(tokenize(source)[1]).toEqual({
+      offset: 5,
+      value: '$(cat <<EOF\n)\nEOF\n)',
+      quoted: [[0, 19]],
+      substitutions: [{ start: 0, end: 19, command: 'cat <<EOF\n)\nEOF\n' }]
+    });
+  });
+
+  test('should use normal quoting rules for heredoc delimiters inside substitutions', () => {
+    for (const [word, delimiter] of [
+      ['E"OF"', 'EOF'],
+      ['")"', ')'],
+      ["''", '']
+    ]) {
+      const source = `$(cat <<${word}\nbody)\n${delimiter}\n)`;
+      expect(readCommandSubstitution(source, 0)).toBe(source.length);
+      expect(tokenize(`echo "${source}"`)[1].substitutions?.[0].command).toBe(source.slice(2, -1));
+    }
+  });
+
+  test('should keep the offsets of adjacent words and quoted sections', () => {
+    expect(tokenize('echo "$(echo "a b")"c')).toEqual([
+      { offset: 0, value: 'echo' },
+      {
+        offset: 5,
+        value: '$(echo "a b")c',
+        quoted: [[0, 13]],
+        substitutions: [{ start: 0, end: 13, command: 'echo "a b"' }]
+      }
+    ]);
+    expect(tokenize('A=$(date);echo $A')).toEqual([
+      {
+        offset: 0,
+        value: 'A=$(date)',
+        substitutions: [{ start: 2, end: 9, command: 'date' }]
+      },
+      { offset: 9, value: ';' },
+      { offset: 10, value: 'echo' },
+      { offset: 15, value: '$A' }
+    ]);
+  });
+
+  test('should leave arithmetic expansion literal', () => {
+    expect(tokenize('echo $((1+2))')).toEqual([
+      { offset: 0, value: 'echo' },
+      { offset: 5, value: '$((1+2))' }
+    ]);
+    expect(readCommandSubstitution('x $((1+2))', 2)).toBeUndefined();
+  });
+
+  test('should report an unterminated substitution', () => {
+    expect(() => tokenize('echo $(date')).toThrow();
+    expect(() => tokenize('echo "a $(date"')).toThrow();
+    expect(hasOpenSubstitution('echo $(date')).toBe(true);
+    expect(hasOpenSubstitution('echo $(date)')).toBe(false);
+    expect(hasOpenSubstitution("echo '$(date)'")).toBe(false);
+    expect(hasOpenSubstitution('echo \\$(date')).toBe(false);
+    expect(tokenize('echo $(date', false)[1].value).toBe('$(date');
+  });
+
+  test('should read the end offset of a substitution', () => {
+    const source = 'echo $(echo a) b';
+    const end = readCommandSubstitution(source, 5);
+    expect(end).toBe(14);
+    expect(source.slice(7, end! - 1)).toBe('echo a');
+    expect(readCommandSubstitution('echo $(echo a', 5)).toBeUndefined();
+    // A quoted parenthesis does not close it.
+    expect(readCommandSubstitution('x $(echo ")") y', 2)).toBe(13);
   });
 });
 
