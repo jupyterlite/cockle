@@ -28,10 +28,21 @@ export abstract class Argument {
 
   /**
    * Parse remaining args and return those args not consumed.
+   * @param value Value specified using `=`, such as `--name=value`, if any.
    */
-  parse(currentArg: string, args: string[]): string[] {
+  parse(currentArg: string, args: string[], value?: string): string[] {
+    if (value !== undefined) {
+      throw new GeneralError(`Argument '${currentArg}' does not take a value`);
+    }
     this.set();
     return args;
+  }
+
+  /**
+   * Text appended to the argument names in help to show the values that it takes, if any.
+   */
+  get valueHelp(): string {
+    return '';
   }
 
   protected set(): void {
@@ -47,24 +58,65 @@ export class BooleanArgument extends Argument {
   }
 }
 
-export class OptionalStringArgument extends BooleanArgument {
+/**
+ * Argument that takes a single string value, specified as either `--name value` or `--name=value`.
+ * If specified more than once, the last value is used.
+ */
+export class StringArgument extends Argument {
   constructor(shortName: string, longName: string, description: string) {
     super(shortName, longName, description);
+  }
+
+  override parse(currentArg: string, args: string[], value?: string): string[] {
+    if (value === undefined) {
+      if (args.length === 0) {
+        throw new GeneralError(`Argument '${currentArg}' requires a value`);
+      }
+      value = args.shift()!;
+    }
+    this.set();
+    this.setValue(value);
+    return args;
   }
 
   get string(): string | undefined {
     return this._string;
   }
 
-  override parse(currentArg: string, args: string[]): string[] {
-    this.set();
-    if (args.length > 0 && !args[0].startsWith('-')) {
-      this._string = args.shift();
-    }
-    return args;
+  override get valueHelp(): string {
+    return ' <value>';
+  }
+
+  protected setValue(value: string): void {
+    this._string = value;
   }
 
   private _string?: string;
+}
+
+/**
+ * Argument that takes a single string value each time it is specified, and can be specified more
+ * than once to give multiple values.
+ */
+export class MultiStringArgument extends StringArgument {
+  constructor(shortName: string, longName: string, description: string) {
+    super(shortName, longName, description);
+  }
+
+  get strings(): string[] {
+    return this._strings;
+  }
+
+  override get valueHelp(): string {
+    return ' <value>...';
+  }
+
+  protected override setValue(value: string): void {
+    super.setValue(value);
+    this._strings.push(value);
+  }
+
+  private _strings: string[] = [];
 }
 
 /**

@@ -65,17 +65,13 @@ export abstract class CommandArguments {
 
     // Dynamically create help text from arguments.
     const optionsTable = new Table({ spacerSize: 3 });
-    for (const arg of Object.values(this)) {
-      if (arg instanceof Argument) {
-        const { longName, shortName } = arg;
-        if (longName || shortName) {
-          let names = shortName ? `-${shortName}` : '  ';
-          if (longName) {
-            names += (shortName ? ', ' : '  ') + `--${longName}`;
-          }
-          optionsTable.addRow([names, arg.description]);
-        }
+    for (const arg of this._namedArguments) {
+      const { longName, shortName } = arg;
+      let names = shortName ? `-${shortName}` : '  ';
+      if (longName) {
+        names += (shortName ? ', ' : '  ') + `--${longName}`;
       }
+      optionsTable.addRow([names + arg.valueHelp, arg.description]);
     }
     if (optionsTable.rowCount > 0) {
       yield '';
@@ -97,10 +93,43 @@ export abstract class CommandArguments {
   }
 
   private get _longNameArguments(): { [longName: string]: Argument } {
-    const args = Object.values(this).filter(
-      arg => arg instanceof Argument && 'longName' in arg && arg.longName.length > 0
-    );
+    const args = this._namedArguments.filter(arg => arg.longName.length > 0);
     return Object.fromEntries(args.map(arg => [arg.longName, arg]));
+  }
+
+  /**
+   * Arguments that have a short and/or long name, i.e. not positional arguments.
+   */
+  protected get _namedArguments(): Argument[] {
+    return Object.values(this).filter(
+      arg => arg instanceof Argument && (arg.longName.length > 0 || arg.shortName.length > 0)
+    );
+  }
+
+  /**
+   * Parse a named argument such as `-a`, `-abc` or `--name`, optionally with a value such as
+   * `-a=value` or `--name=value`, and return those args not consumed.
+   */
+  private _parseNamedArgument(arg: string, args: string[]): string[] {
+    const index = arg.indexOf('=');
+    const names = index < 0 ? arg : arg.slice(0, index);
+    const value = index < 0 ? undefined : arg.slice(index + 1);
+
+    if (names.startsWith('--')) {
+      return this._findByLongName(names.slice(2)).parse(names, args, value);
+    }
+
+    // One or more shortName arguments, only the last of which can take a value.
+    const shortNames = names.slice(1).split('');
+    for (const [i, shortName] of shortNames.entries()) {
+      const argument = this._findByShortName(shortName);
+      if (i < shortNames.length - 1) {
+        argument.parse(`-${shortName}`, []);
+      } else {
+        args = argument.parse(`-${shortName}`, args, value);
+      }
+    }
+    return args;
   }
 
   /**
@@ -125,16 +154,7 @@ export abstract class CommandArguments {
         if (inPositional) {
           throw new GeneralError('Cannot have named argument after positional arguments');
         }
-        if (arg.startsWith('--')) {
-          const longName = arg.slice(2);
-          args = this._findByLongName(longName).parse(arg, args);
-        } else {
-          // One or more shortName arguments.
-          for (const shortName of arg.slice(1).split('')) {
-            args = this._findByShortName(shortName).parse(arg, args);
-            // if consumed further args, what to do?
-          }
-        }
+        args = this._parseNamedArgument(arg, args);
       } else if (positional !== undefined) {
         inPositional = true;
         args = positional.parse(arg, args);
@@ -199,16 +219,7 @@ export abstract class CommandArguments {
           }
         } else {
           // Usual parsing of short or long name argument.
-          if (arg.startsWith('--')) {
-            const longName = arg.slice(2);
-            args = this._findByLongName(longName).parse(arg, args);
-          } else {
-            // One or more shortName arguments.
-            for (const shortName of arg.slice(1).split('')) {
-              args = this._findByShortName(shortName).parse(arg, args);
-              // if consumed further args, what to do?
-            }
-          }
+          args = this._parseNamedArgument(arg, args);
         }
       } else if (positional !== undefined) {
         // Jump straight to last argument as the preceding ones are independent of it.
@@ -229,9 +240,7 @@ export abstract class CommandArguments {
   }
 
   private get _shortNameArguments(): { [shortName: string]: Argument } {
-    const args = Object.values(this).filter(
-      arg => arg instanceof Argument && 'shortName' in arg && arg.shortName.length > 0
-    );
+    const args = this._namedArguments.filter(arg => arg.shortName.length > 0);
     return Object.fromEntries(args.map(arg => [arg.shortName, arg]));
   }
 
@@ -251,6 +260,18 @@ export class SubcommandArguments extends CommandArguments {
     super();
   }
 
+  /**
+   * Arguments of the parent command that are also accepted by this subcommand and all of its own
+   * subcommands, and appear in their help.
+   */
+  fallthrough(...args: Argument[]): this {
+    this._fallthrough.push(...args.filter(arg => !this._fallthrough.includes(arg)));
+    for (const subcommand of Object.values(this.subcommands ?? {})) {
+      subcommand.fallthrough(...args);
+    }
+    return this;
+  }
+
   get isSet(): boolean {
     return this._isSet;
   }
@@ -259,5 +280,20 @@ export class SubcommandArguments extends CommandArguments {
     this._isSet = true;
   }
 
+  protected override get _namedArguments(): Argument[] {
+    // A fallthrough argument is hidden by an own argument that uses either of its names.
+    const own = super._namedArguments;
+    const fallthrough = this._fallthrough.filter(
+      arg =>
+        !own.some(
+          ownArg =>
+            (arg.longName.length > 0 && arg.longName === ownArg.longName) ||
+            (arg.shortName.length > 0 && arg.shortName === ownArg.shortName)
+        )
+    );
+    return [...fallthrough, ...own];
+  }
+
+  private _fallthrough: Argument[] = [];
   private _isSet = false;
 }
