@@ -87,10 +87,20 @@ var Module = (function (exports) {
         }
         /**
          * Parse remaining args and return those args not consumed.
+         * @param value Value specified using `=`, such as `--name=value`, if any.
          */
-        parse(currentArg, args) {
+        parse(currentArg, args, value) {
+            if (value !== undefined) {
+                throw new GeneralError(`Argument '${currentArg}' does not take a value`);
+            }
             this.set();
             return args;
+        }
+        /**
+         * Text appended to the argument names in help to show the values that it takes, if any.
+         */
+        get valueHelp() {
+            return '';
         }
         set() {
             this._isSet = true;
@@ -407,17 +417,13 @@ var Module = (function (exports) {
             }
             // Dynamically create help text from arguments.
             const optionsTable = new Table({ spacerSize: 3 });
-            for (const arg of Object.values(this)) {
-                if (arg instanceof Argument) {
-                    const { longName, shortName } = arg;
-                    if (longName || shortName) {
-                        let names = shortName ? `-${shortName}` : '  ';
-                        if (longName) {
-                            names += (shortName ? ', ' : '  ') + `--${longName}`;
-                        }
-                        optionsTable.addRow([names, arg.description]);
-                    }
+            for (const arg of this._namedArguments) {
+                const { longName, shortName } = arg;
+                let names = shortName ? `-${shortName}` : '  ';
+                if (longName) {
+                    names += (shortName ? ', ' : '  ') + `--${longName}`;
                 }
+                optionsTable.addRow([names + arg.valueHelp, arg.description]);
             }
             if (optionsTable.rowCount > 0) {
                 yield '';
@@ -437,8 +443,38 @@ var Module = (function (exports) {
             }
         }
         get _longNameArguments() {
-            const args = Object.values(this).filter(arg => arg instanceof Argument && 'longName' in arg && arg.longName.length > 0);
+            const args = this._namedArguments.filter(arg => arg.longName.length > 0);
             return Object.fromEntries(args.map(arg => [arg.longName, arg]));
+        }
+        /**
+         * Arguments that have a short and/or long name, i.e. not positional arguments.
+         */
+        get _namedArguments() {
+            return Object.values(this).filter(arg => arg instanceof Argument && (arg.longName.length > 0 || arg.shortName.length > 0));
+        }
+        /**
+         * Parse a named argument such as `-a`, `-abc` or `--name`, optionally with a value such as
+         * `-a=value` or `--name=value`, and return those args not consumed.
+         */
+        _parseNamedArgument(arg, args) {
+            const index = arg.indexOf('=');
+            const names = index < 0 ? arg : arg.slice(0, index);
+            const value = index < 0 ? undefined : arg.slice(index + 1);
+            if (names.startsWith('--')) {
+                return this._findByLongName(names.slice(2)).parse(names, args, value);
+            }
+            // One or more shortName arguments, only the last of which can take a value.
+            const shortNames = names.slice(1).split('');
+            for (const [i, shortName] of shortNames.entries()) {
+                const argument = this._findByShortName(shortName);
+                if (i < shortNames.length - 1) {
+                    argument.parse(`-${shortName}`, []);
+                }
+                else {
+                    args = argument.parse(`-${shortName}`, args, value);
+                }
+            }
+            return args;
         }
         /**
          * Parse arguments to run a command.
@@ -460,17 +496,7 @@ var Module = (function (exports) {
                     if (inPositional) {
                         throw new GeneralError('Cannot have named argument after positional arguments');
                     }
-                    if (arg.startsWith('--')) {
-                        const longName = arg.slice(2);
-                        args = this._findByLongName(longName).parse(arg, args);
-                    }
-                    else {
-                        // One or more shortName arguments.
-                        for (const shortName of arg.slice(1).split('')) {
-                            args = this._findByShortName(shortName).parse(arg, args);
-                            // if consumed further args, what to do?
-                        }
-                    }
+                    args = this._parseNamedArgument(arg, args);
                 }
                 else if (positional !== undefined) {
                     inPositional = true;
@@ -533,17 +559,7 @@ var Module = (function (exports) {
                     }
                     else {
                         // Usual parsing of short or long name argument.
-                        if (arg.startsWith('--')) {
-                            const longName = arg.slice(2);
-                            args = this._findByLongName(longName).parse(arg, args);
-                        }
-                        else {
-                            // One or more shortName arguments.
-                            for (const shortName of arg.slice(1).split('')) {
-                                args = this._findByShortName(shortName).parse(arg, args);
-                                // if consumed further args, what to do?
-                            }
-                        }
+                        args = this._parseNamedArgument(arg, args);
                     }
                 }
                 else if (positional !== undefined) {
@@ -563,7 +579,7 @@ var Module = (function (exports) {
             return {};
         }
         get _shortNameArguments() {
-            const args = Object.values(this).filter(arg => arg instanceof Argument && 'shortName' in arg && arg.shortName.length > 0);
+            const args = this._namedArguments.filter(arg => arg.shortName.length > 0);
             return Object.fromEntries(args.map(arg => [arg.shortName, arg]));
         }
         positional;

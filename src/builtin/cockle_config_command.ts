@@ -5,12 +5,11 @@ import { CommandType } from '../commands';
 import type { IRunContext, ITabCompleteContext } from '../context';
 import { GeneralError } from '../error_exit_code';
 import { ExitCode } from '../exit_code';
-import { BorderTable } from '../layout';
+import { BorderTable, Table } from '../layout';
 import type { ITabCompleteResult } from '../tab_complete';
 import { COCKLE_VERSION } from '../version';
 
 class CommandSubcommand extends SubcommandArguments {
-  help = new BooleanArgument('h', 'help', 'display this help and exit');
   builtin = new BooleanArgument('b', 'builtin', 'display only builtin commands');
   external = new BooleanArgument('e', 'external', 'display only external commands');
   javascript = new BooleanArgument('j', 'javascript', 'display only javascript commands');
@@ -56,11 +55,24 @@ class CockleConfigArguments extends CommandArguments {
   version = new BooleanArgument('v', 'version', 'show cockle version');
   worker = new BooleanArgument('w', 'worker', 'show web worker type');
   help = new BooleanArgument('h', 'help', 'display this help and exit');
+  simple = new BooleanArgument('s', 'simple', 'simple output');
   subcommands = {
-    command: new CommandSubcommand('command', 'Show information about one or more commands.'),
-    module: new ModuleSubcommand('module', 'Show information about one or more modules.'),
-    package: new PackageSubcommand('package', 'Show information about one or more packages.'),
-    stdin: new StdinSubcommand('stdin', 'Configure or show synchronous stdin settings.')
+    command: new CommandSubcommand(
+      'command',
+      'Show information about one or more commands.'
+    ).fallthrough(this.help, this.simple),
+    module: new ModuleSubcommand(
+      'module',
+      'Show information about one or more modules.'
+    ).fallthrough(this.help, this.simple),
+    package: new PackageSubcommand(
+      'package',
+      'Show information about one or more packages.'
+    ).fallthrough(this.help, this.simple),
+    stdin: new StdinSubcommand(
+      'stdin',
+      'Configure or show synchronous stdin settings.'
+    ).fallthrough(this.help, this.simple)
   };
 }
 
@@ -79,37 +91,63 @@ export class CockleConfigCommand extends BuiltinCommand {
     const { subcommands } = args;
 
     if (args.help.isSet) {
-      args.writeHelp(stdout);
+      const subcommand = Object.values(subcommands).find(sub => sub.isSet);
+      (subcommand ?? args).writeHelp(stdout);
       return ExitCode.SUCCESS;
     }
 
     const colorByColumn =
       stdout.isTerminal() && environment.color ? BorderTable.defaultColorByColumn() : undefined;
+    const showAll =
+      !args.version.isSet &&
+      !args.worker.isSet &&
+      !Object.values(subcommands).some(sub => sub.isSet);
+    const simple = args.simple.isSet;
 
-    const showAll = context.args.length === 0;
+    // In simple output a table is separated from any preceding output by a blank line.
+    let hasOutput = false;
+    const startTable = () => {
+      if (simple && hasOutput) {
+        stdout.write('\n');
+      }
+      hasOutput = true;
+    };
+
     if (showAll || args.version.isSet) {
       this._writeVersion(context);
+      hasOutput = true;
     }
     if (showAll || subcommands.stdin.isSet) {
+      startTable();
       this._writeOrSetSyncStdinConfig(
         context,
+        simple,
         colorByColumn,
         subcommands.stdin.positional.strings.at(0)
       );
     }
     if (showAll || subcommands.package.isSet) {
-      this._writePackageConfig(context, colorByColumn, subcommands.package.positional.strings);
+      startTable();
+      this._writePackageConfig(
+        context,
+        simple,
+        colorByColumn,
+        subcommands.package.positional.strings
+      );
     }
     if (showAll || subcommands.module.isSet) {
-      this._writeModuleConfig(context, colorByColumn, subcommands.module.positional.strings);
+      startTable();
+      this._writeModuleConfig(
+        context,
+        simple,
+        colorByColumn,
+        subcommands.module.positional.strings
+      );
     }
     if (subcommands.command.isSet) {
       const { command } = subcommands;
-      if (command.help.isSet) {
-        command.writeHelp(stdout);
-        return ExitCode.SUCCESS;
-      }
-      this._writeCommandConfig(context, colorByColumn, command);
+      startTable();
+      this._writeCommandConfig(context, simple, colorByColumn, command);
     }
     if (args.worker.isSet) {
       this._writeWorker(context);
@@ -120,6 +158,7 @@ export class CockleConfigCommand extends BuiltinCommand {
 
   private _writeCommandConfig(
     context: IRunContext,
+    simple: boolean,
     colorByColumn: Map<number, string> | undefined,
     subcommand: CommandSubcommand
   ) {
@@ -135,7 +174,8 @@ export class CockleConfigCommand extends BuiltinCommand {
       commandNames = names.sort();
     }
 
-    const table = new BorderTable({ colorByColumn, sortByColumn: [0] });
+    const options = { colorByColumn, sortByColumn: [0] };
+    const table = simple ? new Table(options) : new BorderTable(options);
     table.addHeaderRow(['command', 'module']);
     for (const name of commandNames) {
       const runner = commandRegistry.get(name);
@@ -150,6 +190,7 @@ export class CockleConfigCommand extends BuiltinCommand {
 
   private _writeModuleConfig(
     context: IRunContext,
+    simple: boolean,
     colorByColumn: Map<number, string> | undefined,
     names: string[]
   ) {
@@ -165,7 +206,8 @@ export class CockleConfigCommand extends BuiltinCommand {
       modules = modules.filter(module => names.includes(module.name));
     }
 
-    const table = new BorderTable({ colorByColumn, sortByColumn: [0, 1] });
+    const options = { colorByColumn, sortByColumn: [0, 1] };
+    const table = simple ? new Table(options) : new BorderTable(options);
     table.addHeaderRow(['module', 'package', 'cached']);
     for (const module of modules) {
       table.addRow([
@@ -179,6 +221,7 @@ export class CockleConfigCommand extends BuiltinCommand {
 
   private _writeOrSetSyncStdinConfig(
     context: IRunContext,
+    simple: boolean,
     colorByColumn: Map<number, string> | undefined,
     name: string | undefined
   ) {
@@ -188,7 +231,8 @@ export class CockleConfigCommand extends BuiltinCommand {
       stdinContext.setEnabled(name);
     }
 
-    const table = new BorderTable({ colorByColumn });
+    const options = { colorByColumn };
+    const table = simple ? new Table(options) : new BorderTable(options);
     table.addHeaderRow(['synchronous stdin', 'short name', 'available', 'enabled']);
     const { enabled, shortNames } = stdinContext;
     for (const shortName of shortNames) {
@@ -204,6 +248,7 @@ export class CockleConfigCommand extends BuiltinCommand {
 
   private _writePackageConfig(
     context: IRunContext,
+    simple: boolean,
     colorByColumn: Map<number, string> | undefined,
     names: string[]
   ) {
@@ -218,7 +263,8 @@ export class CockleConfigCommand extends BuiltinCommand {
       packageNames = names.sort();
     }
 
-    const table = new BorderTable({ colorByColumn, sortByColumn: [0] });
+    const options = { colorByColumn, sortByColumn: [0] };
+    const table = simple ? new Table(options) : new BorderTable(options);
     table.addHeaderRow(['package', 'type', 'version', 'build string', 'source']);
     for (const name of packageNames) {
       const pkg = commandRegistry.commandPackageMap.get(name)!;
