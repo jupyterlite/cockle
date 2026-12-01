@@ -18,6 +18,20 @@ function _reference(
   environment: ReadonlyMap<string, string>,
   quoted?: [number, number][]
 ): [number, string] | undefined {
+  // Stop at the next quote or escape boundary, including empty quoted sections.
+  let stop = value.length;
+  if (quoted !== undefined) {
+    const context = quoted.find(([start, end]) => index >= start && index < end);
+    stop = context?.[1] ?? stop;
+    for (const [start] of quoted) {
+      if (start > index && start < stop) {
+        stop = start;
+      }
+    }
+  }
+  if (index + 1 >= stop) {
+    return undefined;
+  }
   if (value[index + 1] === '{') {
     const end: number = value.indexOf('}', index + 2);
     if (end < 0) {
@@ -32,30 +46,11 @@ function _reference(
     // It is not a valid variable name so it needs handling here rather than via nameRegex.
     return [index + 2, environment.get('?') ?? '0'];
   }
-  const match: RegExpExecArray | null = nameRegex.exec(value.slice(index + 1));
+  const match: RegExpExecArray | null = nameRegex.exec(value.slice(index + 1, stop));
   if (match === null) {
     return undefined;
   }
-  let end: number = index + 1 + match[0].length;
-  if (quoted !== undefined) {
-    // The name of a reference does not span a quoted section boundary, so it ends at the first
-    // character that is not in the same section as the first character of the name. Token values
-    // have quote characters removed, so 'pre'X'post' has the value 'preXpost' and the name is
-    // just the part outside the quotes.
-    const section = (i: number): [number, number] | undefined =>
-      quoted.find(([start, stop]) => i >= start && i < stop);
-    const context = section(index + 1);
-    let i: number = index + 1;
-    while (i < end && section(i) === context) {
-      i++;
-    }
-    end = i;
-    if (end === index + 1) {
-      // '$' immediately followed by quoted text, so there is no name.
-      return undefined;
-    }
-  }
-  return [end, environment.get(value.slice(index + 1, end)) ?? ''];
+  return [index + 1 + match[0].length, environment.get(match[0]) ?? ''];
 }
 
 /** The result of expanding a value: the expanded text and, for each character of it, whether that
@@ -120,14 +115,12 @@ function _isTilde(
 }
 
 /**
- * Expand environment variable references in part of a command. Supports ` $NAME` and `${NAME}`.
- * A reference to an unset variable becomes an empty string.
- * A backslash outside single quotes removes itself and prevents the next character from being
- * special, so `\$HOME` becomes `$HOME`.
- * A '$' that does not start a reference is left untouched: followed by anything other than a name or '{', or within a single-quoted section.
- * @param value The string containing the potential variable references.
+ * Expand `$NAME`, `${NAME}` and `$?` references; unset variables become empty strings.
+ * Token escapes have already been removed by the tokenizer. Raw strings and heredoc bodies are
+ * unescaped here.
+ * @param value The text to expand.
  * @param environment The environment mapping variable names to their values.
- * @param quoted An array of quoted sections in the string.
+ * @param quoted Token quoting ranges, including escaped characters.
  * @param singleQuoted An array of single-quoted sections in the string.
  * @param heredoc Whether the value is the body of a here document. Its backslashes quote only '$',
  * '`', '\\' and newline, and its text is never split into fields.
@@ -165,14 +158,14 @@ function _expand(
     const next: string | undefined = value[index + 1];
     const singleQuotedAtIndex: boolean = isInSection(index, singleQuoted);
     const doubleQuotedAtIndex: boolean = !singleQuotedAtIndex && isInSection(index, quoted);
-    // A backslash outside single quotes removes itself and prevents the next character from being
-    // special, so `\$HOME` becomes `$HOME`.
-    // Within double quotes and here documents bash only removes it before a character that is special there, so `echo "a\qb"` keeps the backslash.
-    const quotesNext: boolean = heredoc
-      ? '$`\\\n'.includes(next ?? '')
-      : !doubleQuotedAtIndex || '$`"\\\n'.includes(next ?? '');
-    // Determine if the next character is quoted based on the context (heredoc, double quotes, etc.)
-    if (char === '\\' && next !== undefined && !singleQuotedAtIndex && quotesNext) {
+    // Token escapes are recorded in 'quoted'; only raw strings need backslash removal here.
+    if (
+      char === '\\' &&
+      next !== undefined &&
+      quoted === undefined &&
+      !singleQuotedAtIndex &&
+      (!heredoc || '$`\\\n'.includes(next))
+    ) {
       // The escaped character is literal, so it is not a wildcard metacharacter.
       text += next;
       expandable.push(false);

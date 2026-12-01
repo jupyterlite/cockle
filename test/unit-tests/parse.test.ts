@@ -318,6 +318,7 @@ describe('parse', () => {
     expect(isCommandComplete('cat <<EOF\nhello\nEOF')).toBe(true);
     expect(isCommandComplete('echo "hello\nworld"')).toBe(true);
     expect(isCommandComplete('echo hello \\\nworld')).toBe(true);
+    expect(isCommandComplete('cat <<\\\\\nbody\n\\')).toBe(true);
 
     expect(isCommandComplete('echo "hello')).toBe(false);
     expect(isCommandComplete('echo hello \\')).toBe(false);
@@ -330,5 +331,72 @@ describe('parse', () => {
 
   test('should treat invalid commands as complete', () => {
     expect(isCommandComplete('ls > >')).toBe(true);
+    // The parse error is reported when the command runs, so the shell does not wait for input.
+    expect(isCommandComplete('ls >')).toBe(true);
+  });
+
+  test('should treat an escaped trailing space as part of the command', () => {
+    // bash: 'echo a\ ' runs with the single argument 'a ', whereas 'echo a \' continues.
+    expect(isCommandComplete('echo a\\ ')).toBe(true);
+    expect(isCommandComplete('echo a \\')).toBe(false);
+    expect(isCommandComplete('echo a \\ ')).toBe(true);
+    expect(isCommandComplete('echo a\\\\')).toBe(true);
+  });
+
+  test('should treat a quoted operator as a word', () => {
+    expect(parse('echo ";"', true)[0].suffix).toEqual([
+      { offset: 5, value: ';', quoted: [[0, 1]] }
+    ]);
+    expect(parse('echo "|"', true)[0].suffix).toEqual([
+      { offset: 5, value: '|', quoted: [[0, 1]] }
+    ]);
+    expect(parse('echo "&&"', true)[0].suffix).toEqual([
+      { offset: 5, value: '&&', quoted: [[0, 2]] }
+    ]);
+    expect(parse('echo "2>"', true)[0].suffix).toEqual([
+      { offset: 5, value: '2>', quoted: [[0, 2]] }
+    ]);
+    expect(parse('echo a\\|b', true)[0].suffix).toEqual([
+      { offset: 5, value: 'a|b', quoted: [[1, 2]] }
+    ]);
+
+    expect(isCommandComplete('echo a\\|')).toBe(true);
+    expect(isCommandComplete('echo "|"')).toBe(true);
+    expect(isCommandComplete('echo x |')).toBe(false);
+    expect(isCommandComplete('echo a\\')).toBe(false);
+  });
+
+  test('should continue an incomplete command past trailing whitespace', () => {
+    expect(isCommandComplete('ls &&\n')).toBe(false);
+    expect(isCommandComplete('ls ||\n')).toBe(false);
+    expect(isCommandComplete('ls |\n')).toBe(false);
+    expect(isCommandComplete('ls &&\nls')).toBe(true);
+    expect(isCommandComplete('echo |\\\n')).toBe(false);
+  });
+
+  test('should split a redirection from an escaped character', () => {
+    // '>\f' redirects to the file 'f', so the escape ends the operator and quotes the target.
+    expect(parse('echo >\\f', true)[0].redirects).toEqual([
+      {
+        token: { offset: 5, value: '>' },
+        target: { offset: 6, value: 'f', quoted: [[0, 1]] }
+      }
+    ]);
+    expect(parse('echo > \\f', true)[0].redirects).toEqual([
+      {
+        token: { offset: 5, value: '>' },
+        target: { offset: 7, value: 'f', quoted: [[0, 1]] }
+      }
+    ]);
+    // An escaped or quoted character inside the operator makes the whole token a word.
+    expect(parse('echo \\>f', true)[0].suffix).toEqual([
+      { offset: 5, value: '>f', quoted: [[0, 1]] }
+    ]);
+    expect(parse('echo 2\\>f', true)[0].suffix).toEqual([
+      { offset: 5, value: '2>f', quoted: [[1, 2]] }
+    ]);
+    expect(parse('echo "2">f', true)[0].redirects).toEqual([
+      { token: { offset: 8, value: '>' }, target: { offset: 9, value: 'f' } }
+    ]);
   });
 });

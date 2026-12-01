@@ -27,7 +27,6 @@ function getEnvironment(): Map<string, string> {
   environment.set('EMPTY', '');
   return environment;
 }
-
 describe('expandString', () => {
   const environment = getEnvironment();
 
@@ -178,6 +177,10 @@ describe('expandToken / expandTokens', () => {
     env2.set('X', 'x');
     expect(expandTokens(tokenize("echo $X'a'"), env2)).toEqual(['echo', 'xa']);
     expect(expandTokens(tokenize('echo "$X"a'), env2)).toEqual(['echo', 'xa']);
+    env2.set('Xa', 'wrong');
+    expect(expandTokens(tokenize('echo $X""a'), env2)).toEqual(['echo', 'xa']);
+    expect(expandTokens(tokenize("echo $X''a"), env2)).toEqual(['echo', 'xa']);
+    expect(expandTokens(tokenize('echo "$X"""a'), env2)).toEqual(['echo', 'xa']);
   });
 
   test('should expand the value part of a NAME=value argument', () => {
@@ -211,6 +214,21 @@ describe('expandToken / expandTokens', () => {
     env2.set('Y', 'z');
     expect(expandToken(tokenize('B=$Y')[0], env2)).toEqual('B=z');
     expect(expandToken(tokenize('B=$A')[0], environment)).toEqual('B=x');
+  });
+
+  test('should not expand an escaped dollar', () => {
+    expect(expandTokens(tokenize('echo $\\HOME'), environment)).toEqual(['echo', '$HOME']);
+    // The name ends at an escaped character: 'HO=x; echo $HO\ME' prints 'xME'.
+    const env2 = new Map(environment);
+    env2.set('HO', 'x');
+    expect(expandTokens(tokenize('echo $H\\OME'), env2)).toEqual(['echo', 'OME']);
+    expect(expandTokens(tokenize('echo $HO\\ME'), env2)).toEqual(['echo', 'xME']);
+  });
+
+  test('should treat a quoted dollar as literal', () => {
+    // bash: 'echo "$"x' prints '$x'.
+    expect(expandTokens(tokenize('echo "$"x'), environment)).toEqual(['echo', '$x']);
+    expect(expandTokens(tokenize('echo "a"b"c"'), environment)).toEqual(['echo', 'abc']);
   });
 });
 
@@ -256,6 +274,20 @@ describe('splitToken', () => {
   test('should keep a multi-character value in one field', () => {
     expect(split('$HOME')).toEqual(['/home/cockle']);
     expect(split('plain')).toEqual(['plain']);
+  });
+
+  test('should keep an escaped space in one field', () => {
+    expect(splitToken(tokenize('echo a\\ b')[1], environment)).toEqual(['a b']);
+    expect(expandToken(tokenize('A=b\\ c')[0], environment)).toEqual('A=b c');
+  });
+
+  test('should keep a backslash that escaped another backslash literal', () => {
+    // The tokenizer removes the escaping backslash of the pair, so the remaining one is literal
+    // and must not escape the character after it: bash prints 'a\b' and 'a\x'.
+    const env = new Map(environment);
+    env.set('A', 'x');
+    expect(expandToken(tokenize('echo a\\\\b')[1], environment)).toEqual('a\\b');
+    expect(expandTokens(tokenize('echo "a\\\\$A"'), env)).toEqual(['echo', 'a\\x']);
   });
 });
 

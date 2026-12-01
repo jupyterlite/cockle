@@ -1,10 +1,11 @@
 import { isHeredocToken, readHeredocBody } from './heredoc';
-import { extendsRedirect, isRedirectToken } from './redirect';
+import { extendsRedirect } from './redirect';
 import type { Aliases } from '../aliases';
 import { GeneralError } from '../error_exit_code';
 
 const delimiters = ';&|><';
 const whitespace = ' ';
+const commandOperators = [';', '&', '&&', '||', '|'];
 
 export type Token = {
   // Stores offset into source string for error reporting.
@@ -15,9 +16,8 @@ export type Token = {
   // Set on '<<' and '<<-' tokens whose delimiter word contained a quoted section. As in bash, that
   // makes the here document body literal, without it the body is expanded but not split.
   quotedDelimiter?: boolean;
-  // Value offsets [start, end) of characters that came from a quoted section of the source,
-  // single or double quoted. A '$' reference does not span a section boundary. Set for tokens
-  // which contain quoted sections.
+  // Value offsets [start, end) of quoted sections and escaped characters. A '$' reference does
+  // not span a section boundary, including an empty quoted section.
   quoted?: [number, number][];
   // Subset of 'quoted' for single-quoted sections: '$' references within them are not expanded.
   singleQuoted?: [number, number][];
@@ -89,9 +89,13 @@ class Tokenizer {
     const offset = this._offset;
     const value = this._value;
 
-    if (this.aliases !== undefined && offset !== this._aliasOffset) {
+    // bash does not expand an alias whose name is quoted or escaped: '"ll"' and '\ll' run a
+    // command called 'll'.
+    if (this.aliases !== undefined && offset !== this._aliasOffset && this._quoted.length === 0) {
+      const previous = this._tokens.at(-1);
       const isCommand =
-        this._tokens.length === 0 || ';&|'.includes(this._tokens.at(-1)!.value.at(-1)!);
+        previous === undefined ||
+        (!previous.quoted?.length && commandOperators.includes(previous.value));
 
       if (isCommand) {
         const alias = this.aliases.getRecursive(value);
@@ -126,7 +130,7 @@ class Tokenizer {
 
     // A token following a here document operator is its delimiter word.
     const previous: Token | undefined = this._tokens.at(-2);
-    if (previous !== undefined && isHeredocToken(previous.value)) {
+    if (previous !== undefined && isHeredocToken(previous.value, previous.quoted)) {
       if (token.quoted !== undefined) {
         previous.quotedDelimiter = true;
       }
@@ -182,6 +186,41 @@ class Tokenizer {
       return;
     }
 
+    const escapedChar: string | undefined = this._source[i + 1];
+    if (
+      this._offset >= 0 &&
+      this._endQuote === '' &&
+      this._prevCharType === CharType.Delimiter &&
+      (endQuote !== '' || char === '\\')
+    ) {
+      // An operator ends before a quoted or escaped word, not just before whitespace: '2>"file"'.
+      if (!this._addToken()) {
+        return;
+      }
+      this._offset = -1;
+    }
+
+    if (
+      char === '\\' &&
+      this._endQuote !== "'" &&
+      escapedChar !== undefined &&
+      (this._endQuote === '' || '$`"\\'.includes(escapedChar))
+    ) {
+      // A backslash removes itself and quotes the next character: outside quotes it works for any
+      // character, and within double quotes for the characters which are special there.
+      if (this._offset < 0) {
+        this._offset = i;
+        this._value = '';
+      }
+      const start = this._value.length;
+      this._quoted.push([start, start + 1]);
+      this._value += escapedChar;
+      this._index = i + 1;
+      this._prevChar = escapedChar;
+      this._prevCharType = CharType.Other;
+      return;
+    }
+
     if (this._offset >= 0) {
       // In token.
       if (this._endQuote) {
@@ -197,23 +236,9 @@ class Tokenizer {
           charType = CharType.Other;
         }
       } else if (endQuote) {
-        if (isRedirectToken(this._value)) {
-          // A redirection operator ends before a quoted word: '<<"EOF"' is the operator '<<'
-          // followed by the quoted delimiter 'EOF'.
-          if (!this._addToken()) {
-            // Alias substitution modified the source, the quote will be handled again.
-            return;
-          }
-          this._offset = i;
-          this._endQuote = endQuote;
-          this._value = '';
-          this._quoteStart = 0; // The value is empty at the start of a token.
-          charType = CharType.Other;
-        } else {
-          // Start quoted section within current token.
-          this._endQuote = endQuote;
-          this._quoteStart = this._value.length;
-        }
+        // Start quoted section within current token.
+        this._endQuote = endQuote;
+        this._quoteStart = this._value.length;
       } else if (charType === CharType.Whitespace) {
         // Finish current token.
         if (this._addToken()) {
@@ -223,7 +248,7 @@ class Tokenizer {
         charType !== this._prevCharType ||
         (charType === CharType.Delimiter && char !== this._prevChar)
       ) {
-        if (extendsRedirect(this._value, char)) {
+        if (this._quoted.length === 0 && extendsRedirect(this._value, char)) {
           // Continue a redirection operator, e.g. the '>' after '2' or the '&' after '>'.
           this._value += char;
           charType = CharType.Delimiter;
@@ -241,7 +266,7 @@ class Tokenizer {
       if (charType !== CharType.Whitespace) {
         // Start new token.
         this._offset = i;
-        this._endQuote = this._endQuoteFromCharType(charType);
+        this._endQuote = endQuote;
         this._value = this._endQuote === '' ? char : '';
         if (this._endQuote !== '') {
           this._quoteStart = 0; // The value is empty at the start of a token.
@@ -260,12 +285,14 @@ class Tokenizer {
     }
     this._offset = -1;
 
-    if (this._tokens.at(-1)?.value === '|') {
-      // A newline after a pipe is ignored, as the command continues on the next line.
-      return;
+    const last = this._tokens.at(-1);
+    const continues =
+      last !== undefined &&
+      !last.quoted?.length &&
+      (last.value === '|' || last.value === '&&' || last.value === '||');
+    if (!continues) {
+      this._tokens.push({ offset: this._index, value: ';' });
     }
-
-    this._tokens.push({ offset: this._index, value: ';' });
 
     if (this._pendingHeredocs.length > 0) {
       this._readHeredocs();

@@ -35,6 +35,9 @@ describe('parseAssignment', () => {
     expect(assignment('"X"=1')).toBeUndefined();
     expect(assignment("A'x'=1")).toBeUndefined();
     expect(assignment("pre'X'=1")).toBeUndefined();
+    // An escaped character is quoted too, so bash reports 'A=1: command not found'.
+    expect(assignment('A\\=1')).toBeUndefined();
+    expect(assignment('\\A=1')).toBeUndefined();
   });
 
   test('should reject a token which is not an assignment', () => {
