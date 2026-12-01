@@ -1,4 +1,5 @@
 import type { IServices } from './services';
+import type { IBaseTabCompleteContext } from './tab_complete';
 import type { ISizeCallback } from '../callback';
 import type { Environment } from '../environment';
 import type { IFileSystem } from '../file_system';
@@ -7,7 +8,7 @@ import type { IPosixSignalCallback, PosixSignal } from '../posix_signal';
 import type { Termios } from '../termios';
 
 /**
- * Mininal context used to run imported JavaScript commands.
+ * Minimal context used to run imported JavaScript commands.
  */
 export interface IJavaScriptRunContext {
   name: string;
@@ -40,14 +41,9 @@ export interface IJavaScriptRunContext {
 }
 
 /**
- * Mininal context used to run imported JavaScript commands.
+ * Context used to tab complete imported JavaScript commands.
  */
-export interface IJavaScriptTabCompleteContext {
-  name: string;
-  /**
-   * Command arguments. The last argument is the one to tab complete and may be an empty string.
-   */
-  args: string[];
-
-  shellId: string;
+export interface IJavaScriptTabCompleteContext extends IBaseTabCompleteContext {
+  environment: Environment;
+  fileSystem: IFileSystem;
 }

@@ -67,8 +67,8 @@ export class ExternalCommandRunner implements ICommandRunner {
 
   async tabComplete(context: ITabCompleteContext): Promise<ITabCompleteResult> {
     if (this.callExternalTabComplete !== undefined) {
-      const { name, args } = context;
-      return await this.callExternalTabComplete(name, args);
+      const { name, args, environment } = context;
+      return await this.callExternalTabComplete(name, args, Object.fromEntries(environment));
     }
 
     return {};

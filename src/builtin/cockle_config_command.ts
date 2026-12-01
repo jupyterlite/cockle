@@ -16,8 +16,10 @@ class CommandSubcommand extends SubcommandArguments {
   wasm = new BooleanArgument('w', 'wasm', 'display only wasm commands');
   positional = new PositionalArguments({
     tabComplete: async (context: ITabCompleteContext) => ({
-      possibles:
-        context.commandRegistry?.match(context.args.at(-1) || '', optionsToCommandType(this)) ?? []
+      possibles: context.commandRegistry.match(
+        context.args.at(-1) || '',
+        optionsToCommandType(this)
+      )
     })
   });
 }
@@ -25,7 +27,7 @@ class CommandSubcommand extends SubcommandArguments {
 class ModuleSubcommand extends SubcommandArguments {
   positional = new PositionalArguments({
     tabComplete: async (context: ITabCompleteContext) => ({
-      possibles: context.commandRegistry?.allModules().map(module => module.name) ?? []
+      possibles: context.commandRegistry.allModules().map(module => module.name)
     })
   });
 }
@@ -33,9 +35,7 @@ class ModuleSubcommand extends SubcommandArguments {
 class PackageSubcommand extends SubcommandArguments {
   positional = new PositionalArguments({
     tabComplete: async (context: ITabCompleteContext) => ({
-      possibles: context.commandRegistry
-        ? [...context.commandRegistry.commandPackageMap.keys()]
-        : []
+      possibles: [...context.commandRegistry.commandPackageMap.keys()]
     })
   });
 }
@@ -44,7 +44,7 @@ class StdinSubcommand extends SubcommandArguments {
   positional = new PositionalArguments({
     max: 1,
     tabComplete: async (context: ITabCompleteContext) => ({
-      possibles: context.stdinContext?.shortNames ?? []
+      possibles: context.stdinContext.shortNames
     })
   });
 }

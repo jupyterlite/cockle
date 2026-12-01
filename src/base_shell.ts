@@ -346,7 +346,8 @@ export abstract class BaseShell implements IShell {
    */
   private async _callExternalTabComplete(
     name: string,
-    args: string[]
+    args: string[],
+    environment: Record<string, string>
   ): Promise<IExternalTabCompleteResult> {
     const commandOptions = this._externalCommands.get(name);
     if (commandOptions === undefined) {
@@ -362,7 +363,12 @@ export abstract class BaseShell implements IShell {
       return {};
     }
 
-    return await tabComplete({ name, args, shellId: this._shellId });
+    return await tabComplete({
+      name,
+      args,
+      environment: new ExternalEnvironment(Object.entries(environment)),
+      shellId: this._shellId
+    });
   }
 
   private _commandStateChangedCallback(args: IShell.ICommandStateChangedArgs): void {

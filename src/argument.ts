@@ -2,7 +2,7 @@
  * Individual command argument classes.
  */
 
-import type { ITabCompleteContext } from './context';
+import type { IBaseTabCompleteContext } from './context';
 import { GeneralError } from './error_exit_code';
 import type { ITabCompleteResult, PathType } from './tab_complete';
 
@@ -181,8 +181,10 @@ export namespace PositionalArguments {
      * Function to return possible matches for tab completion.
      * The token for completion is context.args.at(-1) as it may be an empty string.
      * The possibles are subsequently filtered using startsWith(token-for-completion).
+     * Declared as a method so that built-in commands can use a callback taking the fuller
+     * ITabCompleteContext.
      */
-    tabComplete?: (context: ITabCompleteContext) => Promise<ITabCompleteResult>;
+    tabComplete?(context: IBaseTabCompleteContext): Promise<ITabCompleteResult>;
   }
 }
 

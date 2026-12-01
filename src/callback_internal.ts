@@ -48,7 +48,11 @@ export interface ICallExternalCommandNoReturn {
 }
 
 export interface ICallExternalTabComplete {
-  (name: string, args: string[]): Promise<IExternalTabCompleteResult>;
+  (
+    name: string,
+    args: string[],
+    environment: Record<string, string>
+  ): Promise<IExternalTabCompleteResult>;
 }
 
 export interface ICommandStateChangedCallback {

@@ -4,6 +4,7 @@
  */
 
 import type { IServices } from './services';
+import type { IBaseTabCompleteContext } from './tab_complete';
 import type { ISizeCallback } from '../callback';
 import type { ExternalEnvironment } from '../external_environment';
 import type { IExternalInput, IExternalOutput } from '../io';
@@ -43,14 +44,11 @@ export interface IExternalRunContext {
 }
 
 /**
- * Context used to tab complete and external command.
+ * Context used to tab complete an external command.
  */
-export interface IExternalTabCompleteContext {
-  name: string;
+export interface IExternalTabCompleteContext extends IBaseTabCompleteContext {
   /**
-   * Command arguments. The last argument is the one to tab complete and may be an empty string.
+   * Copy of the shell's environment. This is read-only, any changes made to it are discarded.
    */
-  args: string[];
-
-  shellId: string;
+  environment: ExternalEnvironment;
 }

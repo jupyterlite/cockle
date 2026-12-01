@@ -87,9 +87,9 @@ export class JavascriptCommandRunner extends DynamicallyLoadedCommandRunner {
     );
     if (jsModule !== undefined && Object.prototype.hasOwnProperty.call(jsModule, 'tabComplete')) {
       if (jsModule.tabComplete !== undefined) {
-        const { name, args, shellId } = context;
+        const { name, args, environment, fileSystem, shellId } = context;
         try {
-          return await jsModule.tabComplete({ name, args, shellId });
+          return await jsModule.tabComplete({ name, args, environment, fileSystem, shellId });
         } catch (err) {
           // Do nothing, returns empty default below.
         }

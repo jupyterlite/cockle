@@ -12,7 +12,7 @@ class HelpArguments extends CommandArguments {
   help = new BooleanArgument('h', 'help', 'display this help and exit');
   positional = new PositionalArguments({
     tabComplete: async (context: ITabCompleteContext) => ({
-      possibles: context.commandRegistry?.commandNames(CommandType.Builtin) ?? []
+      possibles: context.commandRegistry.commandNames(CommandType.Builtin)
     })
   });
 }

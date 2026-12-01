@@ -178,5 +178,19 @@ export async function run(context: IJavaScriptRunContext): Promise<number> {
 export async function tabComplete(
   context: IJavaScriptTabCompleteContext
 ): Promise<ITabCompleteResult> {
+  const { environment, fileSystem, name } = context;
+
+  // Used to test that the environment is available.
+  const testVar = environment.get('TEST_TAB_VAR');
+  if (testVar !== undefined) {
+    console.log(`${name} TEST_TAB_VAR=${testVar}`);
+  }
+
+  // Used to test that the file system is available.
+  const testDir = environment.get('TEST_TAB_DIR');
+  if (testDir !== undefined) {
+    console.log(`${name} TEST_TAB_DIR=${fileSystem.FS.readdir(testDir).join(' ')}`);
+  }
+
   return await new TestArguments().tabComplete(context);
 }

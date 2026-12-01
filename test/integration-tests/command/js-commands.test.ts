@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { describeCoiAndNonCoi, shellInputsSimple, test } from '../utils';
+import { describeCoiAndNonCoi, shellInputsSimple, shellInputsSimpleN, test } from '../utils';
 
 const cmdName = ['js-test', 'js-tab'];
 cmdName.forEach(cmdName => {
@@ -434,5 +434,30 @@ describeCoiAndNonCoi('tab complete js-tab command', () => {
     expect(
       await shellInputsSimple(page, ['j', 's', '-', 't', 'a', '\t', 'w', '\t', 'n', '\t'])
     ).toMatch(/^js-tab writefile name $/);
+  });
+
+  test('should have environment available', async ({ page }) => {
+    const message = page.waitForEvent('console', msg =>
+      msg.text().startsWith('js-tab TEST_TAB_VAR')
+    );
+    await shellInputsSimpleN(page, [
+      ['export TEST_TAB_VAR=xyz', '\r'],
+      ['j', 's', '-', 't', 'a', '\t', '\t']
+    ]);
+    expect((await message).text()).toEqual('js-tab TEST_TAB_VAR=xyz');
+  });
+
+  test('should have file system available', async ({ page }) => {
+    const message = page.waitForEvent('console', msg =>
+      msg.text().startsWith('js-tab TEST_TAB_DIR')
+    );
+    await shellInputsSimpleN(page, [
+      ['export TEST_TAB_DIR=.', '\r'],
+      ['j', 's', '-', 't', 'a', '\t', '\t']
+    ]);
+    const text = (await message).text();
+    expect(text).toMatch('dirA');
+    expect(text).toMatch('file1');
+    expect(text).toMatch('file2');
   });
 });

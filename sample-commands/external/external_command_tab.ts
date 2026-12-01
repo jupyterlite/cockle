@@ -40,6 +40,12 @@ class TestArguments extends CommandArguments {
 export async function externalTabComplete(
   context: IExternalTabCompleteContext
 ): Promise<IExternalTabCompleteResult> {
+  // Used to test that the environment is available.
+  const testVar = context.environment.get('TEST_TAB_VAR');
+  if (testVar !== undefined) {
+    console.log(`${context.name} TEST_TAB_VAR=${testVar}`);
+  }
+
   return await new TestArguments().tabComplete(context);
 }
 
