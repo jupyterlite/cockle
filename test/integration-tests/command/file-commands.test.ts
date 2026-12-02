@@ -160,6 +160,13 @@ describeCoiAndNonCoi('JavaScript command in file system', () => {
     expect(output[1]).toMatch("'empty': cannot load command");
   });
 
+  test('should fail to load file that throws when it is imported', async ({ page }) => {
+    const output = await shellLineSimpleN(page, ['fs-error'], {
+      initialFiles: { '/bin/fs-error.js': 'this is not valid JavaScript' }
+    });
+    expect(output[0]).toMatch("'fs-error': cannot load command");
+  });
+
   test('should run new contents of file that has changed', async ({ page }) => {
     const output = await shellLineSimpleN(
       page,
@@ -209,6 +216,13 @@ describeCoiAndNonCoi('WebAssembly command in file system', () => {
   test('should fail to load if .wasm file is missing', async ({ page }) => {
     const output = await wasmShellLines(page, ['fs-wasm-test stdout'], '/bin', false);
     expect(output[0][0]).toMatch("'fs-wasm-test': cannot load command");
+  });
+
+  test('should fail to load JavaScript command that has a .wasm file', async ({ page }) => {
+    const output = await shellLineSimpleN(page, ['fs-other'], {
+      initialFiles: { '/bin/fs-other.js': jsOther, '/bin/fs-other.wasm': '' }
+    });
+    expect(output[0]).toMatch("'fs-other': cannot load command");
   });
 });
 
@@ -301,6 +315,14 @@ describeCoiAndNonCoi('tab complete command in file system', () => {
   test('should complete arguments of command that is a path', async ({ page }) => {
     expect(await shellInputsSimple(page, '/bin/fs-tab.js w\t'.split(''), fsTabOptions)).toMatch(
       /^\/bin\/fs-tab.js writefile $/
+    );
+  });
+
+  test('should not complete arguments of command without tab completion', async ({ page }) => {
+    // There are files that would match if filenames were completed.
+    const options = { initialFiles: { '/bin/fs-other.js': jsOther } };
+    expect(await shellInputsSimple(page, 'fs-other fi\t'.split(''), options)).toEqual(
+      'fs-other fi'
     );
   });
 
