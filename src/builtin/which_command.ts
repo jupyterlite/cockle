@@ -11,7 +11,7 @@ class WhichArguments extends CommandArguments {
   help = new BooleanArgument('h', 'help', 'display this help and exit');
   positional = new PositionalArguments({
     tabComplete: async (context: ITabCompleteContext) => ({
-      possibles: context.commandRegistry?.commandNames() ?? []
+      possibles: context.commandRegistry.commandNames()
     })
   });
 }
@@ -28,7 +28,7 @@ export class WhichCommand extends BuiltinCommand {
   protected async _run(context: IRunContext): Promise<number> {
     const { args, stdout } = context;
 
-    const allCommands = new Set(context.commandRegistry?.commandNames());
+    const allCommands = new Set(context.commandRegistry.commandNames());
 
     const parsed = new WhichArguments().parse(context.args);
 

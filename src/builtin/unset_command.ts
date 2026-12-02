@@ -12,7 +12,7 @@ class UnsetArguments extends CommandArguments {
     Ignores NAMEs that are not set.`;
   positional = new PositionalArguments({
     tabComplete: async (context: ITabCompleteContext) => ({
-      possibles: context.environment ? context.environment.names() : []
+      possibles: context.environment.names()
     })
   });
   help = new BooleanArgument('h', 'help', 'display this help and exit');

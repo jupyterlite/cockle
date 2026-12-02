@@ -1,6 +1,6 @@
 import type { PositionalArguments } from './argument';
 import { Argument, PositionalPathArguments } from './argument';
-import type { ITabCompleteContext } from './context';
+import type { IBaseTabCompleteContext } from './context';
 import { GeneralError } from './error_exit_code';
 import type { IOutput } from './io';
 import { Table } from './layout';
@@ -17,7 +17,7 @@ export abstract class CommandArguments {
     return this;
   }
 
-  async tabComplete(context: ITabCompleteContext): Promise<ITabCompleteResult> {
+  async tabComplete(context: IBaseTabCompleteContext): Promise<ITabCompleteResult> {
     // Use copy of args to avoid modifying caller's args.
     const contextWithArgsCopy = {
       ...context,
@@ -180,7 +180,7 @@ export abstract class CommandArguments {
   /**
    * Parse arguments to tab complete the final one.
    */
-  private async _parseToTabComplete(context: ITabCompleteContext): Promise<ITabCompleteResult> {
+  private async _parseToTabComplete(context: IBaseTabCompleteContext): Promise<ITabCompleteResult> {
     let { args } = context;
     const { positional } = this;
     const subcommands = this.subcommands ?? {};

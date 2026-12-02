@@ -50,12 +50,13 @@ export class TabCompleter {
         } else {
           args.push(tokenToComplete);
         }
-        const { commandRegistry, environment, stdinContext } = this.context;
+        const { commandRegistry, environment, fileSystem, stdinContext } = this.context;
         tabCompleteResult = await runner.tabComplete({
           name,
           args,
           commandRegistry,
           environment,
+          fileSystem,
           shellId: this.context.shellId,
           stdinContext
         });

@@ -1,24 +1,34 @@
 import type { CommandRegistry } from '../commands';
 import type { IStdinContext } from '../context';
 import type { Environment } from '../environment';
+import type { IFileSystem } from '../file_system';
 
 /**
- * Context within which to call ICommandRunner.tabComplete().
+ * Minimal context for tab completion that is common to all command types.
  */
-export interface ITabCompleteContext {
+export interface IBaseTabCompleteContext {
+  /**
+   * Name of the command, as called. May be a simple command name, or an absolute or relative path.
+   */
   name: string;
+
   /**
    * Command arguments. The last argument is the one to tab complete and may be an empty string.
    */
   args: string[];
 
+  /**
+   * ID of the shell in which the tab completion is taking place.
+   */
   shellId: string;
+}
 
-  // The following are typed as optional so that an IJavaScriptTabCompleteContext can be passed
-  // around as an ITabCompleteContext. In reality they are always set for built-in commands.
-  // Need to do this better, i.e. have an interface for built-in commands that always includes
-  // these, and the javascript doesn't include any of them.
-  commandRegistry?: CommandRegistry;
-  environment?: Environment;
-  stdinContext?: IStdinContext;
+/**
+ * Context within which to call ICommandRunner.tabComplete().
+ */
+export interface ITabCompleteContext extends IBaseTabCompleteContext {
+  commandRegistry: CommandRegistry;
+  environment: Environment;
+  fileSystem: IFileSystem;
+  stdinContext: IStdinContext;
 }

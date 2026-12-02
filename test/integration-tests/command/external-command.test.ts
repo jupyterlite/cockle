@@ -489,4 +489,17 @@ describeCoiAndNonCoi('tab complete js-tab command', () => {
     });
     expect(output).toMatch(/^uname ;external-tab color $/);
   });
+
+  test('should have environment available', async ({ page }) => {
+    const message = page.waitForEvent('console', msg =>
+      msg.text().startsWith('external-tab TEST_TAB_VAR')
+    );
+    await page.evaluate(async () => {
+      const { externalCommands, shellSetupEmpty, terminalInput } = globalThis.cockle;
+      const { shell } = await shellSetupEmpty({ externalCommands });
+      await shell.inputLine('export TEST_TAB_VAR=xyz');
+      await terminalInput(shell, ['e', 'x', 't', '\t', 't', 'a', '\t', '\t']);
+    });
+    expect((await message).text()).toEqual('external-tab TEST_TAB_VAR=xyz');
+  });
 });
