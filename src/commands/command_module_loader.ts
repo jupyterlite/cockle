@@ -42,6 +42,17 @@ export class CommandModuleLoader {
     return module !== undefined ? (module as IWebAssemblyModule) : undefined;
   }
 
+  /**
+   * Import the script at the specified URL and return the JavaScript or WebAssembly module that it
+   * defines as `Module`, or undefined if it does not define one.
+   */
+  static importModule(url: string): any {
+    // Clear any module left by a previous import, in case the script does not define one.
+    (self as any).Module = undefined;
+    importScripts(url);
+    return (self as any).Module;
+  }
+
   private async _getModule(packageName: string, moduleName: string, wasm: boolean): Promise<any> {
     let module = this.cache.get(packageName, moduleName);
     if (module === undefined) {
@@ -54,8 +65,7 @@ export class CommandModuleLoader {
 
       this.downloadModuleCallback(packageName, moduleName, true);
       try {
-        importScripts(url);
-        module = (self as any).Module;
+        module = CommandModuleLoader.importModule(url);
       } finally {
         this.downloadModuleCallback(packageName, moduleName, false);
       }

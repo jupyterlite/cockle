@@ -3,14 +3,13 @@ import { CommandType } from './command_type';
 import { DynamicallyLoadedCommandRunner } from './dynamically_loaded_command_runner';
 import { Utf8InputBuffer } from './utf8_input_buffer';
 import type { IRunContext } from '../context';
-import { FindCommandError } from '../error_exit_code';
+import { LoadCommandError } from '../error_exit_code';
 import { ExitCode } from '../exit_code';
 import type { IInput, IOutput } from '../io';
 import { PosixSignal } from '../posix_signal';
 import { SharedFS } from '../shared_fs';
 import type { Termios } from '../termios';
 import type { MainModule } from '../types/wasm_module';
-import { joinURL } from '../utils';
 
 /**
  * Number of characters of stdin to read and convert to UTF-8 at a time. Reading and converting
@@ -30,14 +29,15 @@ export class WasmCommandRunner extends DynamicallyLoadedCommandRunner {
   async run(context: IRunContext): Promise<number> {
     const { name, args, workerIO, commandId, fileSystem, stdin, stdout, stderr, termios, size } =
       context;
-    const { wasmBaseUrl } = this.module.loader;
     const { commandStateChangedCallback } = context.commandRegistry;
+    // The following workaround is not required for emscripten 6x, and can eventually be removed.
     const avoidInfinitePollTimeout = name === 'less';
 
     const start = performance.now();
-    const wasmModule = await this.module.loader.getWasmModule(this.packageName, this.moduleName);
-    if (wasmModule === undefined) {
-      throw new FindCommandError(name);
+    const wasmModule = await this.module.load();
+    // A WebAssembly module is a function, a JavaScript module is an object.
+    if (typeof wasmModule !== 'function') {
+      throw new LoadCommandError(name);
     }
 
     // Buffer which converts the UTF-16 characters of terminal input into the UTF-8 bytes of a wasm
@@ -172,16 +172,30 @@ export class WasmCommandRunner extends DynamicallyLoadedCommandRunner {
     const stdoutHandler = this._outputHandler(stdout);
     const stderrHandler = stdout === stderr ? stdoutHandler : this._outputHandler(stderr);
 
+    // Set if a file used by the module cannot be located, as the module may not pass on the error
+    // that is thrown.
+    let locateFileFailed = false;
+
     const wasm = await wasmModule({
       thisProgram: name,
       arguments: args,
       locateFile: (path: string) => {
-        return joinURL(wasmBaseUrl, this.packageName + '/' + path);
+        try {
+          return this.module.locateFile(path);
+        } catch (err) {
+          locateFileFailed = true;
+          throw err;
+        }
       },
       onExit: (moduleExitCode: number) => setExitCode(moduleExitCode),
       quit: (moduleExitCode: number, toThrow: any) => setExitCode(moduleExitCode),
       preRun: [
         (module: MainModule) => {
+          if (locateFileFailed) {
+            // Do not run the command without one of its files, such as a .data file.
+            throw new LoadCommandError(name);
+          }
+
           const { ENV, FS, TTY } = module;
 
           if (FS !== undefined) {
@@ -297,7 +311,11 @@ export class WasmCommandRunner extends DynamicallyLoadedCommandRunner {
       stdin: this._inputHandler(stdin),
       stderr: stderrHandler?.write,
       stdout: stdoutHandler?.write
-    });
+    })
+      .catch((err: unknown) => {
+        throw locateFileFailed ? new LoadCommandError(name) : err;
+      })
+      .finally(() => this.module.release());
 
     // Flush the remaining output bytes.
     stdoutHandler?.flush();

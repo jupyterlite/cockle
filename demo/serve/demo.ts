@@ -18,11 +18,25 @@ export async function runDemo(useLocalCorsProxy: boolean) {
   const shellManager = new ShellManager();
   const browsingContextId = await shellManager.installServiceWorker(baseUrl);
 
+  // JavaScript command to put in the file system rather than the CommandRegistry.
+  const response = await fetch(new URL('util-js/js-tab.js', baseUrl));
+  const fsTab = await response.text();
+
+  // WebAssembly command to put in the file system, needs both .js and .wasm files.
+  const jsResponse = await fetch(new URL('util-wasm/wasm-test.js', baseUrl));
+  const wasmResponse = await fetch(new URL('util-wasm/wasm-test.wasm', baseUrl));
+  const fsFiles: IShell.IFiles = {
+    '/bin/fs-tab.js': fsTab,
+    '/bin/fs-wasm-test.js': await jsResponse.text(),
+    '/bin/fs-wasm-test.wasm': new Uint8Array(await wasmResponse.arrayBuffer())
+  };
+
   const targetDivs = document.querySelectorAll<HTMLElement>('.targetdiv');
   const demos = [...targetDivs].map(targetDiv => {
     const demo = new Demo({
       baseUrl,
       browsingContextId,
+      fsFiles,
       shellManager,
       targetDiv,
       useLocalCorsProxy
@@ -92,7 +106,8 @@ export class Demo {
           '    return n * factorial(n-1)\n' +
           '  end\n' +
           'end\n' +
-          'print(factorial(tonumber(arg[1])))\n'
+          'print(factorial(tonumber(arg[1])))\n',
+        ...options.fsFiles
       }
     };
 

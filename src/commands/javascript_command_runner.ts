@@ -7,7 +7,7 @@ import type {
   IServices,
   ITabCompleteContext
 } from '../context';
-import { FindCommandError, LoadCommandError, RunCommandError } from '../error_exit_code';
+import { LoadCommandError, RunCommandError } from '../error_exit_code';
 import { JavaScriptInput } from '../io';
 import { Pager } from '../pager';
 import type { IPosixSignalCallback, PosixSignal } from '../posix_signal';
@@ -26,15 +26,9 @@ export class JavascriptCommandRunner extends DynamicallyLoadedCommandRunner {
   async run(context: IRunContext): Promise<number> {
     const { name, args } = context;
 
-    const jsModule = await this.module.loader.getJavaScriptModule(
-      this.packageName,
-      this.moduleName
-    );
-    if (jsModule === undefined) {
-      throw new FindCommandError(name);
-    }
-
-    if (!Object.prototype.hasOwnProperty.call(jsModule, 'run')) {
+    const jsModule = await this.module.load();
+    // A JavaScript module is an object, a WebAssembly module is a function.
+    if (typeof jsModule !== 'object' || !Object.prototype.hasOwnProperty.call(jsModule, 'run')) {
       throw new LoadCommandError(name);
     }
 
@@ -81,18 +75,13 @@ export class JavascriptCommandRunner extends DynamicallyLoadedCommandRunner {
   }
 
   async tabComplete(context: ITabCompleteContext): Promise<ITabCompleteResult> {
-    const jsModule = await this.module.loader.getJavaScriptModule(
-      this.packageName,
-      this.moduleName
-    );
-    if (jsModule !== undefined && Object.prototype.hasOwnProperty.call(jsModule, 'tabComplete')) {
-      if (jsModule.tabComplete !== undefined) {
-        const { name, args, environment, fileSystem, shellId } = context;
-        try {
-          return await jsModule.tabComplete({ name, args, environment, fileSystem, shellId });
-        } catch (err) {
-          // Do nothing, returns empty default below.
-        }
+    const jsModule = await this.module.load();
+    if (typeof jsModule === 'object' && jsModule.tabComplete !== undefined) {
+      const { name, args, environment, fileSystem, shellId } = context;
+      try {
+        return await jsModule.tabComplete({ name, args, environment, fileSystem, shellId });
+      } catch (err) {
+        // Do nothing, returns empty default below.
       }
     }
     return {};

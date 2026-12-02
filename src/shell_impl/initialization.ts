@@ -1,5 +1,5 @@
 import type { CommandModuleLoader } from '../commands';
-import { CommandModule, CommandPackage } from '../commands';
+import { CommandPackage, PackageCommandModule } from '../commands';
 import type { IRunContext } from '../context';
 import type { IShellImpl } from '../defs_internal';
 import { DEFAULT_USER } from '../environment';
@@ -134,7 +134,7 @@ export async function initWasmPackages(initOptions: IInitOptions): Promise<void>
     const pkgConfig = cockleConfig.packages[packageName]; // Not type safe
     const commandModules = Object.entries(pkgConfig.modules).map(
       ([moduleName, moduleConfig]) =>
-        new CommandModule(
+        new PackageCommandModule(
           commandModuleLoader,
           moduleName,
           (moduleConfig as any).commands ? (moduleConfig as any).commands.split(',') : [],

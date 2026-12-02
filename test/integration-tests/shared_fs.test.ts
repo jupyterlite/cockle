@@ -2,7 +2,7 @@ import { expect } from '@playwright/test';
 import { describeCoiAndNonCoi, shellLineSimple, shellLineSimpleN, test } from './utils';
 
 // Directories that do and do not persist between wasm commands.
-const DIRECTORIES_THAT_PERSIST = ['/drive', '/home', '/include', '/lib', '/share', '/tmp'];
+const DIRECTORIES_THAT_PERSIST = ['/bin', '/drive', '/home', '/include', '/lib', '/share', '/tmp'];
 const DIRECTORIES_THAT_DONT_PERSIST = ['/dev', '/proc'];
 
 describeCoiAndNonCoi('Shared filesystem', () => {

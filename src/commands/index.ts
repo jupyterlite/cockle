@@ -7,5 +7,7 @@ export * from './command_runner';
 export * from './command_type';
 export * from './dynamically_loaded_command_runner';
 export * from './external_command_runner';
+export * from './file_command_module';
 export * from './javascript_command_runner';
+export * from './package_command_module';
 export * from './wasm_command_runner';
