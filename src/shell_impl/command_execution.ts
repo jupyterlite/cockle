@@ -1,5 +1,6 @@
 import { parseAssignment } from './assignment';
 import { expandFilenames } from './filename_expansion';
+import { findCommandRunner } from './find_exe';
 import { applyRedirects } from './redirects';
 import { ansi } from '../ansi';
 import type { ICommandRunner } from '../commands';
@@ -154,7 +155,12 @@ export class CommandExecutor {
     }
 
     const name = tokens[k]?.value ?? '';
-    const runner = this._runContext.commandRegistry.get(name);
+    const runner = findCommandRunner(
+      name,
+      this._runContext.commandRegistry,
+      environment,
+      this._runContext.fileSystem
+    );
     if (name !== '' && runner === null) {
       // Give location of command in input?
       throw new FindCommandError(name);

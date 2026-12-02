@@ -151,7 +151,7 @@ export namespace IShell {
     outputCallback: IOutputCallback;
   }
 
-  export type IFiles = Record<string, string>;
+  export type IFiles = Record<string, string | Uint8Array>;
 
   export type CommandState = 'loading' | 'running' | 'finished';
 

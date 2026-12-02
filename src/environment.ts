@@ -34,6 +34,9 @@ export class Environment extends Map<string, string> {
       env.set('TERMINFO', '/usr/local/share/terminfo'); // Needed for nano
     }
 
+    // Default PATH.
+    env.set('PATH', '/bin');
+
     // Set env vars for user. These are set by default to use 'web_user' in wasm modules. We only
     // need to set them for a user that is not the default, but let's set them always for
     // consistency in case future wasm modules set different env vars.

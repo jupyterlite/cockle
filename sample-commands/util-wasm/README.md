@@ -25,7 +25,9 @@ In the docker image:
 ./build.sh
 ```
 
-which will build new `.js` and `.wasm` files in the `wasm` directory.
+which will build new `.js` and `.wasm` files in the `wasm` directory. The `wasm-data` command also
+has a `.data` file, which contains the file `wasm-data.txt` that is preloaded into its file system
+and is used to check that the handling of `.data` files is correct.
 
 Alternatively install and activate the appropriate version of the
 [emsdk](https://github.com/emscripten-core/emsdk)

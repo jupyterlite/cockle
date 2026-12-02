@@ -4,6 +4,7 @@ import { stringWidth } from './char_width';
 import type { ICommandLine } from './command_line';
 import type { IRunContext } from './context';
 import { CommandNode, parse } from './parse';
+import { findCommandRunner, matchExeNames } from './shell_impl';
 import type { ITabCompleteResult } from './tab_complete';
 import { PathType } from './tab_complete';
 import type { Termios } from './termios';
@@ -36,11 +37,15 @@ export class TabCompleter {
     // Get possible matches, default is to match path.
     let tabCompleteResult: ITabCompleteResult = { pathType: PathType.Any };
     if (isCommand) {
-      tabCompleteResult = { possibles: this._getPossibleCompletionsCommand(tokenToComplete) };
+      // A command containing a slash is a path, so use the default.
+      if (!tokenToComplete.includes('/')) {
+        tabCompleteResult = { possibles: this._getPossibleCompletionsCommand(tokenToComplete) };
+      }
     } else if (lastParsedNode instanceof CommandNode) {
       const commandNode = lastParsedNode as CommandNode;
       const name = commandNode.name?.value ?? '';
-      const runner = this.context.commandRegistry.get(name);
+      const { commandRegistry, environment, fileSystem } = this.context;
+      const runner = findCommandRunner(name, commandRegistry, environment, fileSystem);
       if (runner !== null && runner.tabComplete !== undefined) {
         // The last argument is the word being completed. It replaces the last parsed argument
         // when the cursor is in the middle of it, otherwise it is a new argument.
@@ -50,7 +55,6 @@ export class TabCompleter {
         } else {
           args.push(tokenToComplete);
         }
-        const { commandRegistry, environment, fileSystem, stdinContext } = this.context;
         tabCompleteResult = await runner.tabComplete({
           name,
           args,
@@ -58,7 +62,7 @@ export class TabCompleter {
           environment,
           fileSystem,
           shellId: this.context.shellId,
-          stdinContext
+          stdinContext: this.context.stdinContext
         });
       }
     }
@@ -132,10 +136,12 @@ export class TabCompleter {
   }
 
   private _getPossibleCompletionsCommand(tokenToComplete: string): string[] {
-    const commandMatches = this.context.commandRegistry.match(tokenToComplete);
-    const aliasMatches = this.context.aliases.match(tokenToComplete);
+    const { aliases, commandRegistry, environment, fileSystem } = this.context;
+    const commandMatches = commandRegistry.match(tokenToComplete);
+    const aliasMatches = aliases.match(tokenToComplete);
+    const exeNameMatches = matchExeNames(tokenToComplete, environment, fileSystem);
     // Combine, removing duplicates.
-    return [...new Set([...commandMatches, ...aliasMatches])];
+    return [...new Set([...commandMatches, ...aliasMatches, ...exeNameMatches])];
   }
 
   private _getPossibleCompletionsFileSystem(

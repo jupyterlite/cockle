@@ -21,7 +21,12 @@ export namespace SharedFS {
    * `nano` and `vim`) so exclude them until we have a system for sharing data files from packages
    * (such as `ncurses`) between commands.
    */
-  export const NON_WASM_DIRECTORIES_SHARED: readonly string[] = ['/include', '/lib', '/share'];
+  export const NON_WASM_DIRECTORIES_SHARED: readonly string[] = [
+    '/bin',
+    '/include',
+    '/lib',
+    '/share'
+  ];
 
   /**
    * Root directory permissions that ensure the user cannot create new top-level directories.
