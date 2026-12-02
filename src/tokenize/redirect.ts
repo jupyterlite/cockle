@@ -19,9 +19,12 @@ export function redirectOperator(value: string): string {
   return value.replace(/^\d+/, '');
 }
 
-/** Whether a token value is a redirection, optionally preceded by a file descriptor number. */
-export function isRedirectToken(value: string): boolean {
-  return redirectOperators.includes(redirectOperator(value));
+/** Whether a token value is a redirection, optionally preceded by a file descriptor number. A
+ * token whose operator contains a quoted or escaped character is not a redirection: bash treats
+ * `"2">` as the word `2` followed by a redirection.
+ */
+export function isRedirectToken(value: string, quoted?: readonly [number, number][]): boolean {
+  return !quoted?.length && redirectOperators.includes(redirectOperator(value));
 }
 
 /**

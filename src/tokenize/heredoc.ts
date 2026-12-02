@@ -1,8 +1,8 @@
 /**
- * Whether a token value is a here document operator, '<<' or '<<-'.
+ * Whether a token value is a here document operator, '<<' or '<<-'. A quoted operator is a word.
  */
-export function isHeredocToken(value: string): boolean {
-  return value === '<<' || value === '<<-';
+export function isHeredocToken(value: string, quoted?: readonly [number, number][]): boolean {
+  return !quoted?.length && (value === '<<' || value === '<<-');
 }
 
 /**

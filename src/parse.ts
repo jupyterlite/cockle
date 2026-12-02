@@ -5,14 +5,17 @@ import { hasOpenQuote, isHeredocToken, isRedirectToken, tokenize } from './token
 
 /** Operator joining two commands in a list. */
 export type Separator = '&&' | '||';
-const SEPARATORS: Set<string> = new Set([';', '&', '&&', '||']);
 
-/** Whether a token value separates commands
- * @param value The token value to check.
- * @returns True if the token value is a command separator, false otherwise.
+/** Whether a token separates commands
+ * @param token The token to check.
+ * @returns True if the token is a command separator, false otherwise.
  */
-function isSeparator(value: string): boolean {
-  return SEPARATORS.has(value);
+function isSeparator(token: Token): boolean {
+  // A quoted or escaped operator is an ordinary word: 'echo ";"' prints ';'.
+  return (
+    !token.quoted?.length &&
+    (token.value === ';' || token.value === '&' || isListOperator(token.value))
+  );
 }
 
 /** Whether a token value is a list operator, i.e. a `Separator`. */
@@ -76,8 +79,10 @@ export class RedirectNode extends Node {
 }
 
 export function parse(source: string, throwErrors: boolean = true, aliases?: Aliases): Node[] {
-  const tokens = tokenize(source, throwErrors, aliases);
+  return _parseTokens(tokenize(source, throwErrors, aliases));
+}
 
+function _parseTokens(tokens: Token[]): Node[] {
   const ret: Node[] = [];
   const stack: CommandNode[] = [];
   let offset: number = -1; // Offset of start of current command, -1 if not in command.
@@ -104,11 +109,11 @@ export function parse(source: string, throwErrors: boolean = true, aliases?: Ali
     const token = tokens[i];
     if (offset >= 0) {
       // In command
-      if (token.value === '|') {
+      if (token.value === '|' && !token.quoted?.length) {
         // Finish current command which is in a pipe.
         stack.push(_createCommandNode(tokens.slice(offset, i)));
         offset = -1;
-      } else if (isSeparator(token.value)) {
+      } else if (isSeparator(token)) {
         // Finish current command, the separator joins the next command to it.
         stack.push(_createCommandNode(tokens.slice(offset, i)));
         clearStack(separator);
@@ -117,7 +122,7 @@ export function parse(source: string, throwErrors: boolean = true, aliases?: Ali
       }
     } else {
       // Not in command
-      if (!isSeparator(token.value)) {
+      if (!isSeparator(token)) {
         // Start new command.
         offset = i;
       }
@@ -140,7 +145,7 @@ function _createCommandNode(tokens: Token[]): CommandNode {
 
   for (let i = 0; i < tokens.length; ++i) {
     const token = tokens[i];
-    if (isRedirectToken(token.value)) {
+    if (isRedirectToken(token.value, token.quoted)) {
       if (i + 1 >= tokens.length) {
         throw new GeneralError(
           `Redirect '${token.value}' should be followed by a file to redirect to`
@@ -167,21 +172,25 @@ export function isCommandComplete(source: string, aliases?: Aliases): boolean {
     return false;
   }
 
-  const trimmed: string = source.trimEnd();
-
-  // Match a run of one or more backslashes at the end of the input.
-  const backslashes: RegExpExecArray | null = /\\+$/.exec(trimmed);
-  if (backslashes !== null && backslashes[0].length % 2 === 1) {
+  const tokens: Token[] = tokenize(source, false, aliases);
+  const last: Token | undefined = tokens.at(-1);
+  // A trailing backslash in a heredoc delimiter is content, not a shell continuation.
+  const backslashes: RegExpExecArray | null = /\\+$/.exec(source);
+  if (last?.value.endsWith('\\') && backslashes !== null && backslashes[0].length % 2 === 1) {
     return false;
   }
 
-  if (trimmed.endsWith('&&') || (trimmed.endsWith('|') && !trimmed.endsWith('>|'))) {
-    // A line ending with a pipe or a joining operator continues on the next line.
+  // Newlines after joining operators are ignored by the tokenizer; quoted operators are words.
+  if (
+    last !== undefined &&
+    !last.quoted?.length &&
+    (last.value === '|' || isListOperator(last.value))
+  ) {
     return false;
   }
 
   try {
-    return parse(source, false, aliases).every(_heredocsComplete);
+    return _parseTokens(tokens).every(_heredocsComplete);
   } catch {
     // Invalid commands are complete so that the error is reported when they are run.
     return true;

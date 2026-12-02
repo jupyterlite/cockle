@@ -342,6 +342,31 @@ describe('tokenize', () => {
     expect(tokenize('vi', true, aliases)).toEqual([{ offset: 0, value: 'vim' }]);
   });
 
+  test('should not alias a quoted or escaped command word', () => {
+    // bash: '"ll"' and '\ll' run a command called 'll'.
+    const aliases = getAliases();
+    expect(tokenize('"ll"', true, aliases)).toEqual([{ offset: 0, value: 'll', quoted: [[0, 2]] }]);
+    expect(tokenize('\\ll', true, aliases)).toEqual([{ offset: 0, value: 'll', quoted: [[0, 1]] }]);
+    // A quoted argument is not a command word, so the alias is not applied either.
+    expect(tokenize('echo "ll"', true, aliases)).toEqual([
+      { offset: 0, value: 'echo' },
+      { offset: 5, value: 'll', quoted: [[0, 2]] }
+    ]);
+  });
+
+  test('should only alias command words after unquoted control operators', () => {
+    const aliases = getAliases();
+    for (const source of [
+      'echo "|" ll',
+      'echo a\\| ll',
+      'echo ";" ll',
+      'echo >| ll',
+      'echo >& ll'
+    ]) {
+      expect(tokenize(source, true, aliases).at(-1)?.value).toBe('ll');
+    }
+  });
+
   describe('quote handling', () => {
     test('should support matching single and double quotes', () => {
       expect(tokenize("'ls -l'")).toEqual([
@@ -402,6 +427,113 @@ describe('tokenize', () => {
         { offset: 18, value: '-v' }
       ]);
     });
+
+    test('should preserve escaped characters in words', () => {
+      expect(tokenize('echo a\\ b')[1]).toEqual({
+        offset: 5,
+        value: 'a b',
+        quoted: [[1, 2]]
+      });
+      // An escaped character ends a redirection operator: '>\x' redirects to the word 'x'.
+      expect(tokenize('echo >\\x')).toEqual([
+        { offset: 0, value: 'echo' },
+        { offset: 5, value: '>' },
+        { offset: 6, value: 'x', quoted: [[0, 1]] }
+      ]);
+      // A quoted operator merges with what follows it into a single word.
+      expect(tokenize('echo ">"\\x')[1]).toEqual({
+        offset: 5,
+        value: '>x',
+        quoted: [
+          [0, 1],
+          [1, 2]
+        ]
+      });
+      expect(tokenize('echo 2">"\\x')[1]).toEqual({
+        offset: 5,
+        value: '2>x',
+        quoted: [
+          [1, 2],
+          [2, 3]
+        ]
+      });
+      expect(tokenize('echo \\*.txt')[1]).toEqual({
+        offset: 5,
+        value: '*.txt',
+        quoted: [[0, 1]]
+      });
+      expect(tokenize('echo "a\\"b"')[1]).toEqual({
+        offset: 5,
+        value: 'a"b',
+        quoted: [
+          [1, 2],
+          [0, 3]
+        ]
+      });
+      expect(tokenize("echo 'a'\\''b'")[1]).toEqual({
+        offset: 5,
+        value: "a'b",
+        quoted: [
+          [0, 1],
+          [1, 2],
+          [2, 3]
+        ],
+        singleQuoted: [
+          [0, 1],
+          [2, 3]
+        ]
+      });
+      expect(tokenize('echo a\\;b')[1]).toEqual({
+        offset: 5,
+        value: 'a;b',
+        quoted: [[1, 2]]
+      });
+    });
+
+    test('should keep a quoted operator as a word', () => {
+      expect(tokenize('echo ";"')[1]).toEqual({ offset: 5, value: ';', quoted: [[0, 1]] });
+      expect(tokenize('echo "2">x')).toEqual([
+        { offset: 0, value: 'echo' },
+        { offset: 5, value: '2', quoted: [[0, 1]] },
+        { offset: 8, value: '>' },
+        { offset: 9, value: 'x' }
+      ]);
+    });
+
+    test('should not split a quoted word at an escaped character', () => {
+      // bash: 'echo "2>\$x"' prints '2>$x', the operator characters are quoted so they are not one.
+      expect(tokenize('echo "2>\\$x"')[1]).toEqual({
+        offset: 5,
+        value: '2>$x',
+        quoted: [
+          [2, 3],
+          [0, 4]
+        ]
+      });
+      expect(tokenize('echo "2>\\\\x"')[1]).toEqual({
+        offset: 5,
+        value: '2>\\x',
+        quoted: [
+          [2, 3],
+          [0, 4]
+        ]
+      });
+    });
+
+    test.each(['|', '&&', ';', '>', '2>'])(
+      'should end %s before a quoted or escaped word',
+      operator => {
+        for (const gap of ['', ' ']) {
+          for (const word of ['"cat"', '\\cat']) {
+            expect(tokenize(`echo ${operator}${gap}${word}`).map(token => token.value)).toEqual([
+              'echo',
+              operator,
+              'cat'
+            ]);
+          }
+        }
+      }
+    );
   });
 
   test('should support multi-line input', () => {
@@ -430,6 +562,24 @@ describe('tokenize', () => {
       { offset: 0, value: 'echo' },
       { offset: 5, value: 'hello\nworld', quoted: [[0, 11]] }
     ]);
+    // A quoted pipe is a word, so the newline after it ends the command as usual.
+    expect(tokenize('echo "|"\necho x')).toEqual([
+      { offset: 0, value: 'echo' },
+      { offset: 5, value: '|', quoted: [[0, 1]] },
+      { offset: 8, value: ';' },
+      { offset: 9, value: 'echo' },
+      { offset: 14, value: 'x' }
+    ]);
+  });
+
+  test('should continue logical operators across newlines', () => {
+    expect(tokenize('true &&\nfalse ||\ntrue').map(token => token.value)).toEqual([
+      'true',
+      '&&',
+      'false',
+      '||',
+      'true'
+    ]);
   });
 
   test('should detect open quotes', () => {
@@ -444,6 +594,22 @@ describe('tokenize', () => {
     expect(isHeredocToken('<<-')).toBe(true);
     expect(isHeredocToken('<')).toBe(false);
     expect(isHeredocToken('<<<')).toBe(false);
+    expect(isHeredocToken('<<', [])).toBe(true);
+    expect(isHeredocToken('<<', [[0, 2]])).toBe(false);
+    expect(isHeredocToken('<<-', [[0, 3]])).toBe(false);
+  });
+
+  test('should not start a here document from a quoted operator', () => {
+    expect(tokenize('cat "<<" EOF\nbody\nEOF\n')).toEqual([
+      { offset: 0, value: 'cat' },
+      { offset: 4, value: '<<', quoted: [[0, 2]] },
+      { offset: 9, value: 'EOF' },
+      { offset: 12, value: ';' },
+      { offset: 13, value: 'body' },
+      { offset: 17, value: ';' },
+      { offset: 18, value: 'EOF' },
+      { offset: 21, value: ';' }
+    ]);
   });
 
   test('should support here documents', () => {
@@ -481,12 +647,33 @@ describe('tokenize', () => {
     ]);
   });
 
+  test.each(['|', '&&', '||'])('should read heredocs before continuing %s', operator => {
+    const tokens = tokenize(`cat <<EOF ${operator}\nbody\nEOF\ntrue`);
+    expect(tokens.map(token => token.value)).toEqual(['cat', '<<', 'EOF', operator, 'true']);
+    expect(tokens[1].heredoc).toBe('body\n');
+  });
+
   test('should not tokenize an incomplete here document body', () => {
     expect(tokenize('cat <<EOF\nhello')).toEqual([
       { offset: 0, value: 'cat' },
       { offset: 4, value: '<<' },
       { offset: 6, value: 'EOF' },
       { offset: 9, value: ';' }
+    ]);
+  });
+
+  test('should record a quoted here document delimiter', () => {
+    expect(tokenize('cat <<"EOF"\nbody\nEOF\n')).toEqual([
+      { offset: 0, value: 'cat' },
+      { offset: 4, value: '<<', heredoc: 'body\n', quotedDelimiter: true },
+      { offset: 6, value: 'EOF', quoted: [[0, 3]] },
+      { offset: 11, value: ';' }
+    ]);
+    expect(tokenize('cat <<\\EOF\nbody\nEOF\n')).toEqual([
+      { offset: 0, value: 'cat' },
+      { offset: 4, value: '<<', heredoc: 'body\n', quotedDelimiter: true },
+      { offset: 6, value: 'EOF', quoted: [[0, 1]] },
+      { offset: 10, value: ';' }
     ]);
   });
 
@@ -563,6 +750,13 @@ describe('isRedirectToken', () => {
   test('should not recognise other tokens', () => {
     const others = ['', '2', '21', '-1', '|', '&&', ';', 'abc2'];
     others.forEach(other => expect(isRedirectToken(other)).toBe(false));
+  });
+
+  test('should not recognise an operator with a quoted character', () => {
+    expect(isRedirectToken('>', [])).toBe(true);
+    expect(isRedirectToken('>', [[0, 1]])).toBe(false);
+    expect(isRedirectToken('2>', [[1, 2]])).toBe(false);
+    expect(isRedirectToken('>>', [[0, 2]])).toBe(false);
   });
 });
 
