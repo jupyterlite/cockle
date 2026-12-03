@@ -1,4 +1,6 @@
-import type { Token } from './tokenize';
+import { GeneralError } from './error_exit_code';
+import type { CommandSubstitution, Token } from './tokenize';
+import { readCommandSubstitution } from './tokenize';
 
 /**
  * Regular expression for a valid environment variable name.
@@ -10,13 +12,16 @@ export const nameRegex: RegExp = /^[A-Za-z_][A-Za-z0-9_]*/;
  * @param index The index of the '$' character starting the reference.
  * @param environment The environment mapping variable names to their values.
  * @param quoted An array of quoted sections in the string.
+ * @param exitCode The current value of `$?`, which a command substitution earlier in the value
+ * may have updated.
  * @returns A tuple containing the end offset and replacement text of the variable reference, or undefined if there is no valid reference at the given index.
  */
 function _reference(
   value: string,
   index: number,
   environment: ReadonlyMap<string, string>,
-  quoted?: [number, number][]
+  quoted: [number, number][] | undefined,
+  exitCode: string
 ): [number, string] | undefined {
   // Stop at the next quote or escape boundary, including empty quoted sections.
   let stop = value.length;
@@ -38,13 +43,13 @@ function _reference(
       // Unterminated '${'.
       return undefined;
     }
-    const replacementText: string = environment.get(value.slice(index + 2, end)) ?? '';
+    const name: string = value.slice(index + 2, end);
+    const replacementText: string = name === '?' ? exitCode : (environment.get(name) ?? '');
     return [end + 1, replacementText];
   }
   if (value[index + 1] === '?') {
-    // '$?' is the exit code of the most recent command, held in the environment under '?'.
-    // It is not a valid variable name so it needs handling here rather than via nameRegex.
-    return [index + 2, environment.get('?') ?? '0'];
+    // '$?' is not a valid variable name so it needs handling here rather than via nameRegex.
+    return [index + 2, exitCode];
   }
   const match: RegExpExecArray | null = nameRegex.exec(value.slice(index + 1, stop));
   if (match === null) {
@@ -116,8 +121,7 @@ function _isTilde(
 
 /**
  * Expand `$NAME`, `${NAME}` and `$?` references; unset variables become empty strings.
- * Token escapes have already been removed by the tokenizer. Raw strings and heredoc bodies are
- * unescaped here.
+ * Token escapes have already been removed. Raw strings and heredoc bodies are unescaped here.
  * @param value The text to expand.
  * @param environment The environment mapping variable names to their values.
  * @param quoted Token quoting ranges, including escaped characters.
@@ -127,6 +131,8 @@ function _isTilde(
  * @param tilde Where a `~` is expanded to $HOME, or undefined to not expand it. The expanded text
  * is literal, so it is neither split into fields nor a wildcard. If HOME is unset the `~` is left
  * untouched.
+ * @param substitutions Command substitutions recorded at their value offsets with their output
+ * already resolved. Each is replaced once by its output, which is never rescanned.
  * @returns The expanded text, a mask of the characters which came from an unquoted reference, and
  * a mask of the characters which were quoted or escaped in the source.
  */
@@ -136,9 +142,11 @@ function _expand(
   quoted?: [number, number][],
   singleQuoted?: [number, number][],
   heredoc: boolean = false,
-  tilde?: TildeMode
+  tilde?: TildeMode,
+  substitutions?: CommandSubstitution[]
 ): Expansion {
-  if (value.indexOf('$') < 0 && value.indexOf('\\') < 0 && value.indexOf('~') < 0) {
+  // A substitution's span always starts with '$', so this also covers resolved output.
+  if (!value.includes('$') && !value.includes('\\') && !value.includes('~')) {
     return {
       text: value,
       expandable: new Array<boolean>(value.length).fill(false),
@@ -149,6 +157,12 @@ function _expand(
   const isInSection = (index: number, sections?: [number, number][]): boolean =>
     sections?.some(([start, end]) => index >= start && index < end) ?? false;
 
+  let substitutionIndex = 0;
+
+  // '$?' follows lexical order: references before a substitution see the status it replaced, and
+  // those after it see its exit code.
+  let exitCode: string = substitutions?.[0]?.previousExitCode ?? environment.get('?') ?? '0';
+
   let text: string = '';
   const expandable: boolean[] = [];
   const quotedMask: boolean[] = [];
@@ -156,6 +170,24 @@ function _expand(
   while (index < value.length) {
     const char: string = value[index];
     const next: string | undefined = value[index + 1];
+    const substitution = substitutions?.[substitutionIndex];
+    if (substitution?.start === index) {
+      // Emit captured output once, without interpreting its contents as shell syntax.
+      if (substitution.output === undefined) {
+        throw new GeneralError(`Unresolved command substitution at offset ${index}`);
+      }
+      const output = substitution.output;
+      const quotedOutput = isInSection(index, quoted);
+      text += output;
+      for (let i = 0; i < output.length; i++) {
+        expandable.push(!quotedOutput && !heredoc);
+        quotedMask.push(quotedOutput);
+      }
+      index = substitution.end;
+      exitCode = String(substitution.exitCode ?? exitCode);
+      substitutionIndex++;
+      continue;
+    }
     const singleQuotedAtIndex: boolean = isInSection(index, singleQuoted);
     const doubleQuotedAtIndex: boolean = !singleQuotedAtIndex && isInSection(index, quoted);
     // Token escapes are recorded in 'quoted'; only raw strings need backslash removal here.
@@ -195,7 +227,13 @@ function _expand(
       continue;
     }
 
-    const reference: [number, string] | undefined = _reference(value, index, environment, quoted);
+    const reference: [number, string] | undefined = _reference(
+      value,
+      index,
+      environment,
+      quoted,
+      exitCode
+    );
     if (reference === undefined) {
       text += char;
       expandable.push(false);
@@ -217,15 +255,108 @@ function _expand(
   return { text, expandable, quoted: quotedMask };
 }
 
+/** The outcome of running a command for a substitution. */
+export type SubstitutionResult = {
+  /** Raw stdout of the command. */
+  output: string;
+  /** Exit code of the command, which becomes the value of `$?` after the substitution. */
+  exitCode: number;
+  /** Value of `$?` before the command ran, seen by references before the substitution. */
+  previousExitCode: string;
+};
+
+/** The command-substitution state a run callback reports back to the resolver. */
+type RunCommand = (command: string) => Promise<SubstitutionResult>;
+
+/** Run a substitution's command and attach its output and status, stripping trailing newlines. */
+async function _resolve(
+  run: RunCommand,
+  substitution: CommandSubstitution
+): Promise<CommandSubstitution> {
+  const result: SubstitutionResult = await run(substitution.command);
+  return {
+    ...substitution,
+    // bash strips every trailing newline from captured output, and only those.
+    output: result.output.replace(/\n+$/, ''),
+    exitCode: result.exitCode,
+    previousExitCode: result.previousExitCode
+  };
+}
+
+/**
+ * Resolve the command substitutions recorded in a token, running each command in order.
+ * @param token The token whose substitutions should be resolved.
+ * @param run Runs an isolated command and resolves to its output and status.
+ * @returns The token with `output`, `exitCode` and `previousExitCode` set on copies of its
+ * substitution entries. The argument is returned unchanged if it has no substitutions, and the
+ * original is never modified so that it can be reused.
+ */
+export async function resolveSubstitutions(token: Token, run: RunCommand): Promise<Token> {
+  if (!token.substitutions?.length) {
+    return token;
+  }
+  const substitutions: CommandSubstitution[] = [];
+  for (const substitution of token.substitutions) {
+    substitutions.push(await _resolve(run, substitution));
+  }
+  return { ...token, substitutions };
+}
+
+/**
+ * Find the command substitutions in a here document body and resolve their output. Quotes are
+ * ordinary text in a here document, so a substitution inside them is still a substitution. A
+ * backslash there escapes only '$', '`', '\\' and newline, so `\$(` is literal and `\\\\$(` is not.
+ * @param value The here document body.
+ * @param run Runs an isolated command and resolves to its output and status.
+ * @returns The top-level substitutions in source order, with their output resolved and trailing
+ * newlines stripped.
+ * @throws GeneralError if the body contains a substitution which is never closed.
+ */
+export async function resolveHeredocSubstitutions(
+  value: string,
+  run: RunCommand
+): Promise<CommandSubstitution[]> {
+  const substitutions: CommandSubstitution[] = [];
+  let index: number = 0;
+  while (index < value.length) {
+    const char: string = value[index];
+    if (char === '\\' && '$`\\\n'.includes(value[index + 1] ?? '')) {
+      // The escaped character is literal, so an escaped '$(' is not a substitution.
+      index += 2;
+      continue;
+    }
+    if (char !== '$' || value[index + 1] !== '(' || value[index + 2] === '(') {
+      index++;
+      continue;
+    }
+    const end: number | undefined = readCommandSubstitution(value, index);
+    if (end === undefined) {
+      // An unquoted heredoc body is real syntax, so an unterminated substitution is an error.
+      throw new GeneralError('Unexpected end of here document in command substitution');
+    }
+    substitutions.push(
+      await _resolve(run, { start: index, end, command: value.slice(index + 2, end - 1) })
+    );
+    index = end;
+  }
+  return substitutions;
+}
+
 /**
  * Expand environment variable references in a here document body, which is expanded but not split
  * into fields. A quoted delimiter makes the body literal and so does not call this.
  * @param value The here document body.
  * @param environment The environment mapping variable names to their values.
+ * @param substitutions Command substitutions in the body, with their output resolved by
+ * `resolveHeredocSubstitutions`.
  * @returns The body with environment variable references expanded.
  */
-export function expandHeredoc(value: string, environment: ReadonlyMap<string, string>): string {
-  return _expand(value, environment, undefined, undefined, true).text;
+export function expandHeredoc(
+  value: string,
+  environment: ReadonlyMap<string, string>,
+  substitutions?: CommandSubstitution[]
+): string {
+  return _expand(value, environment, undefined, undefined, true, undefined, substitutions).text;
 }
 
 /**
@@ -274,7 +405,15 @@ export function expandPrompt(value: string, environment: ReadonlyMap<string, str
  * @returns The string with environment variable references expanded.
  */
 export function expandToken(token: Token, environment: ReadonlyMap<string, string>): string {
-  return _expand(token.value, environment, token.quoted, token.singleQuoted, false, 'word').text;
+  return _expand(
+    token.value,
+    environment,
+    token.quoted,
+    token.singleQuoted,
+    false,
+    'word',
+    token.substitutions
+  ).text;
 }
 
 /**
@@ -286,8 +425,15 @@ export function expandToken(token: Token, environment: ReadonlyMap<string, strin
  * @returns The whole `NAME=value` string with its value expanded.
  */
 export function expandAssignment(token: Token, environment: ReadonlyMap<string, string>): string {
-  return _expand(token.value, environment, token.quoted, token.singleQuoted, false, 'assignment')
-    .text;
+  return _expand(
+    token.value,
+    environment,
+    token.quoted,
+    token.singleQuoted,
+    false,
+    'assignment',
+    token.substitutions
+  ).text;
 }
 
 /**
@@ -301,11 +447,7 @@ export function expandAssignment(token: Token, environment: ReadonlyMap<string, 
  * to nothing.
  */
 export function splitTokenFields(token: Token, environment: ReadonlyMap<string, string>): Field[] {
-  if (
-    token.value.indexOf('$') < 0 &&
-    token.value.indexOf('\\') < 0 &&
-    token.value.indexOf('~') < 0
-  ) {
+  if (!token.value.includes('$') && !token.value.includes('\\') && !token.value.includes('~')) {
     if (token.value === '') {
       return token.quoted?.length ? [{ text: '', quoted: [] }] : [];
     }
@@ -318,7 +460,8 @@ export function splitTokenFields(token: Token, environment: ReadonlyMap<string, 
     token.quoted,
     token.singleQuoted,
     false,
-    'word'
+    'word',
+    token.substitutions
   );
   if (text === '') {
     // bash: 'E=; $E' gives no fields, '"$E"' gives one empty field.

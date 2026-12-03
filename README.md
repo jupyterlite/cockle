@@ -43,6 +43,27 @@ name as the package unless otherwise specified:
 - `tree`
 - `vim`
 
+## Command substitution
+
+Use `$(command)` to insert a command's standard output into another command:
+
+```sh
+echo "Hello $(echo world)"
+RESULT=$(echo -e 'first\nsecond')
+echo "$RESULT"
+$(echo echo) "command names work too"
+```
+
+Substitutions can be nested and can contain pipelines and redirections. Trailing newlines are
+removed. Double quotes preserve spaces and embedded newlines; unquoted output undergoes word
+splitting and filename expansion. Single quotes and an escaped `$` keep `$(...)` literal.
+Substitutions also work in assignments, redirection targets, here strings and unquoted heredocs.
+
+Commands run with a copy of the shell's variables, aliases and current directory. Changes to those
+do not escape the substitution, but filesystem writes do. Standard error is not captured unless
+redirected to standard output. An assignment-only command returns its last substitution's exit
+status; otherwise the outer command determines the status.
+
 ## Version compatibility
 
 The filesystem used in `cockle` is built using a specific version of Emscripten, and for maximum

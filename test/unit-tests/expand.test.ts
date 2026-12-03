@@ -1,3 +1,4 @@
+import type { SubstitutionResult } from '../../src/expand';
 import {
   expandAssignment,
   expandFields,
@@ -5,6 +6,8 @@ import {
   expandPrompt,
   expandString,
   expandToken,
+  resolveHeredocSubstitutions,
+  resolveSubstitutions,
   splitToken,
   splitTokenFields
 } from '../../src/expand';
@@ -27,6 +30,21 @@ function getEnvironment(): Map<string, string> {
   environment.set('EMPTY', '');
   return environment;
 }
+
+/** A runner which always returns the given output and status. */
+const output =
+  (text: string, exitCode: number = 0) =>
+  async (): Promise<SubstitutionResult> => ({
+    output: text,
+    exitCode,
+    previousExitCode: '0'
+  });
+
+/** Resolve the first token of source, running its substitution with the given output. */
+async function substitute(source: string, text: string): Promise<Token> {
+  return resolveSubstitutions(tokenize(source)[0], output(text));
+}
+
 describe('expandString', () => {
   const environment = getEnvironment();
 
@@ -427,5 +445,278 @@ describe('tilde expansion', () => {
     expect(assign('A="~"')).toEqual('A=~');
     expect(assign("A='~/x'")).toEqual('A=~/x');
     expect(assign('A=~name')).toEqual('A=~name');
+  });
+});
+
+describe('resolveSubstitutions', () => {
+  /** Runs commands from a fixed table, recording each command it was asked to run. */
+  function runner(table: Record<string, string>, commands: string[]) {
+    return async (command: string): Promise<SubstitutionResult> => {
+      commands.push(command);
+      return { output: table[command] ?? '', exitCode: 0, previousExitCode: '0' };
+    };
+  }
+
+  test('should record the raw span of a substitution in a token', () => {
+    expect(tokenize('echo pre$(cmd)post')[1].substitutions).toEqual([
+      { start: 3, end: 9, command: 'cmd' }
+    ]);
+  });
+
+  test('should return the original token when it has no substitutions', async () => {
+    const token = tokenize('echo plain')[1];
+    expect(await resolveSubstitutions(token, output('unused'))).toBe(token);
+  });
+
+  test('should resolve each substitution in order and keep its span and command', async () => {
+    const commands: string[] = [];
+    const original = tokenize('a$(one)b$(two)c')[0];
+    const resolved = await resolveSubstitutions(
+      original,
+      runner({ one: '1', two: '22' }, commands)
+    );
+    expect(commands).toEqual(['one', 'two']);
+    expect(resolved.value).toEqual('a$(one)b$(two)c');
+    expect(resolved.substitutions).toEqual([
+      { start: 1, end: 7, command: 'one', output: '1', exitCode: 0, previousExitCode: '0' },
+      { start: 8, end: 14, command: 'two', output: '22', exitCode: 0, previousExitCode: '0' }
+    ]);
+    // The original token is reusable: its entries are not given an output.
+    expect(original.substitutions).toEqual([
+      { start: 1, end: 7, command: 'one' },
+      { start: 8, end: 14, command: 'two' }
+    ]);
+    expect(resolved.quoted).toBe(original.quoted);
+  });
+
+  test('should give nested substitutions to the runner as raw command text', async () => {
+    const commands: string[] = [];
+    await resolveSubstitutions(
+      tokenize('echo $(echo "$(date)" | tr a b)')[1],
+      runner({}, commands)
+    );
+    expect(commands).toEqual(['echo "$(date)" | tr a b']);
+  });
+
+  test('should not record a single-quoted substitution', () => {
+    expect(tokenize("echo '$(cmd)'")[1].substitutions).toBeUndefined();
+  });
+
+  test('should strip trailing newlines from the output', async () => {
+    const token = await substitute('$(cmd)', 'out\n\n');
+    expect(token.substitutions).toEqual([
+      { start: 0, end: 6, command: 'cmd', output: 'out', exitCode: 0, previousExitCode: '0' }
+    ]);
+    const inner = await substitute('$(cmd)', 'a\nb\n');
+    expect(inner.substitutions?.[0].output).toEqual('a\nb');
+  });
+
+  test('should expand the resolved output once and never rescan it', async () => {
+    const environment = getEnvironment();
+    const token = await substitute('$($HOME)', '$HOME `x` \\ *');
+    expect(expandToken(token, environment)).toEqual('$HOME `x` \\ *');
+    expect(splitToken(token, environment)).toEqual(['$HOME', '`x`', '\\', '*']);
+  });
+
+  test('should split an unquoted substitution but not a quoted one', async () => {
+    const environment = getEnvironment();
+    expect(splitToken(await substitute('x$(cmd)', 'a b'), environment)).toEqual(['xa', 'b']);
+    expect(splitToken(await substitute('x"$(cmd)"', 'a b'), environment)).toEqual(['xa b']);
+  });
+
+  test('should keep word splitting and globbing metadata of the output', async () => {
+    const environment = getEnvironment();
+    expect(splitTokenFields(await substitute('x$(cmd)', 'a b'), environment)).toEqual([
+      { text: 'xa', quoted: [false, false] },
+      { text: 'b', quoted: [false] }
+    ]);
+    expect(splitTokenFields(await substitute('x"$(cmd)"', 'a b'), environment)).toEqual([
+      { text: 'xa b', quoted: [false, true, true, true] }
+    ]);
+    expect(splitTokenFields(await substitute('$(cmd)', '*'), environment)).toEqual([
+      { text: '*', quoted: [false] }
+    ]);
+    expect(splitTokenFields(await substitute('"$(cmd)"', '*'), environment)).toEqual([
+      { text: '*', quoted: [true] }
+    ]);
+  });
+
+  test('should keep captured shell syntax and glob characters literal', async () => {
+    const environment = getEnvironment();
+    const text = '$HOME; echo hi';
+    const token = await substitute('"$(cmd)"', text);
+    expect(expandToken(token, environment)).toEqual(text);
+    expect(splitTokenFields(token, environment)).toEqual([
+      { text, quoted: new Array<boolean>(text.length).fill(true) }
+    ]);
+    expect(splitTokenFields(await substitute('$(cmd)', 'a*'), environment)).toEqual([
+      { text: 'a*', quoted: [false, false] }
+    ]);
+  });
+
+  test('should keep an embedded newline and strip only trailing ones', async () => {
+    const environment = getEnvironment();
+    const token = await substitute('"$(cmd)"', 'first\nsecond\n\n');
+    expect(token.substitutions?.[0].output).toEqual('first\nsecond');
+    expect(expandToken(token, environment)).toEqual('first\nsecond');
+    expect(splitToken(await substitute('$(cmd)', 'a\nb\n'), environment)).toEqual(['a', 'b']);
+  });
+
+  test('should give no field for an empty unquoted substitution', async () => {
+    const environment = getEnvironment();
+    expect(splitToken(await substitute('$(cmd)', ''), environment)).toEqual([]);
+    expect(splitToken(await substitute('"$(cmd)"', ''), environment)).toEqual(['']);
+  });
+
+  test('should reject a token whose substitutions have no output', () => {
+    const token = tokenize('$(cmd)')[0];
+    expect(() => expandToken(token, getEnvironment())).toThrow(/Unresolved/);
+    expect(() => splitTokenFields(token, getEnvironment())).toThrow(/Unresolved/);
+  });
+
+  test('should replay $? in lexical order around substitutions', async () => {
+    const environment = getEnvironment();
+    environment.set('?', '5');
+    const falseResult = async (): Promise<SubstitutionResult> => ({
+      output: '',
+      exitCode: 1,
+      previousExitCode: '0'
+    });
+    // bash: 'true; echo "$(false)$?"' prints 1, and 'true; echo "$?$(false)$?"' prints 01.
+    const after = await resolveSubstitutions(tokenize('"$(false)$?"')[0], falseResult);
+    expect(expandToken(after, environment)).toEqual('1');
+    const around = await resolveSubstitutions(tokenize('"$?$(false)$?"')[0], falseResult);
+    expect(expandToken(around, environment)).toEqual('01');
+    expect(expandString('$?', environment)).toEqual('5');
+    expect(expandString('${?}', environment)).toEqual('5');
+  });
+
+  test('should carry $? across two substitutions', async () => {
+    const environment = getEnvironment();
+    environment.set('?', '7');
+    const statuses: [number, string][] = [
+      [3, '7'],
+      [4, '3']
+    ];
+    const token = await resolveSubstitutions(tokenize('$?$(a)$?$(b)$?')[0], async () => {
+      const [exitCode, previousExitCode] = statuses.shift()!;
+      return { output: '', exitCode, previousExitCode };
+    });
+    expect(token.substitutions?.map(s => [s.exitCode, s.previousExitCode])).toEqual([
+      [3, '7'],
+      [4, '3']
+    ]);
+    expect(expandToken(token, environment)).toEqual('734');
+  });
+});
+
+describe('resolveHeredocSubstitutions', () => {
+  const commands: string[] = [];
+  const run = async (command: string): Promise<SubstitutionResult> => {
+    commands.push(command);
+    return { output: `[${command}]`, exitCode: 0, previousExitCode: '0' };
+  };
+
+  /** Resolve substitutions in a body then expand it with an environment with NAME=world. */
+  async function expandBody(body: string, text: string): Promise<string> {
+    return expandHeredoc(
+      body,
+      getEnvironment(),
+      await resolveHeredocSubstitutions(body, output(text))
+    );
+  }
+
+  beforeEach(() => {
+    commands.length = 0;
+  });
+
+  test('should find substitutions in a heredoc body which has no quotes of its own', async () => {
+    const body = 'a $(one) "$(two)" \'$(three)\'';
+    const substitutions = await resolveHeredocSubstitutions(body, run);
+    expect(commands).toEqual(['one', 'two', 'three']);
+    expect(substitutions).toEqual([
+      { start: 2, end: 8, command: 'one', output: '[one]', exitCode: 0, previousExitCode: '0' },
+      { start: 10, end: 16, command: 'two', output: '[two]', exitCode: 0, previousExitCode: '0' },
+      {
+        start: 19,
+        end: 27,
+        command: 'three',
+        output: '[three]',
+        exitCode: 0,
+        previousExitCode: '0'
+      }
+    ]);
+    expect(expandHeredoc(body, getEnvironment(), substitutions)).toEqual(
+      'a [one] "[two]" \'[three]\''
+    );
+  });
+
+  test('should skip an escaped dollar and honour escaped backslashes', async () => {
+    // In a heredoc a backslash escapes '$', '`', '\\' and newline, so one backslash escapes the
+    // dollar and two leave it active.
+    const body = '\\$(a) \\\\$(b) \\\\\\$(c)';
+    const substitutions = await resolveHeredocSubstitutions(body, run);
+    expect(commands).toEqual(['b']);
+    expect(substitutions.map(s => s.command)).toEqual(['b']);
+    expect(expandHeredoc(body, getEnvironment(), substitutions)).toEqual('$(a) \\[b] \\$(c)');
+  });
+
+  test('should leave environment references and command output unexpanded', async () => {
+    expect(await expandBody('$NAME $(x)', '$NAME')).toEqual('world $NAME');
+  });
+
+  test('should not split the output of a heredoc substitution', async () => {
+    const substitutions = await resolveHeredocSubstitutions('$(x)', output('a b\n'));
+    expect(substitutions).toEqual([
+      { start: 0, end: 4, command: 'x', output: 'a b', exitCode: 0, previousExitCode: '0' }
+    ]);
+    expect(await expandBody('$(x)', 'a b\n')).toEqual('a b');
+  });
+
+  test('should use the reader for nested commands and parentheses in quotes', async () => {
+    const body = '$(echo "$(date)" ")" | wc -l)';
+    const substitutions = await resolveHeredocSubstitutions(body, run);
+    expect(commands).toEqual(['echo "$(date)" ")" | wc -l']);
+    expect(substitutions).toHaveLength(1);
+    expect(substitutions[0].end).toBe(body.length);
+  });
+
+  test('should reject a substitution which is never closed', async () => {
+    // An unquoted heredoc body is real syntax, so an unterminated substitution is an error.
+    await expect(resolveHeredocSubstitutions('a $(b', run)).rejects.toThrow(/Unexpected end/);
+    expect(commands).toEqual([]);
+    await expect(resolveHeredocSubstitutions('a \\$(b', run)).resolves.toEqual([]);
+  });
+
+  test('should treat empty output as resolved, quoting and semicolons included', async () => {
+    const substitutions = await resolveHeredocSubstitutions('x$(empty)y', output('\n'));
+    expect(substitutions).toEqual([
+      { start: 1, end: 9, command: 'empty', output: '', exitCode: 0, previousExitCode: '0' }
+    ]);
+    expect(await expandBody('x$(empty)y', '\n')).toEqual('xy');
+    expect(await expandBody('$(x)', '$HOME; echo hi')).toEqual('$HOME; echo hi');
+  });
+
+  test('should return no substitutions for a body without them', async () => {
+    const body = 'plain $HOME $((1 + 2))';
+    expect(await resolveHeredocSubstitutions(body, run)).toEqual([]);
+    expect(await expandBody(body, 'unused')).toEqual('plain /home/cockle $((1 + 2))');
+    expect(commands).toEqual([]);
+  });
+
+  test('should strip trailing newlines from captured output', async () => {
+    const substitutions = await resolveHeredocSubstitutions('$(x)', async () => ({
+      output: 'line\n\n',
+      exitCode: 2,
+      previousExitCode: '1'
+    }));
+    expect(substitutions[0]).toEqual({
+      start: 0,
+      end: 4,
+      command: 'x',
+      output: 'line',
+      exitCode: 2,
+      previousExitCode: '1'
+    });
   });
 });
