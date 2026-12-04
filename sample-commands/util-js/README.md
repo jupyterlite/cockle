@@ -2,9 +2,9 @@
 
 JavaScript commands used in testing and in the demo.
 
-TypeScript source code is in the `src` directory and compiled JavaScript in the `lib` directory.
-These commands need to be rebuilt whenever there is a change to their source code or to the API
-exported by `cockle` for such commands, using:
+TypeScript source code is in the `src` directory and is compiled to JavaScript in the `lib`
+directory, which is not checked in. The commands are built automatically at the end of the
+top-level `npm run build`, after `cockle` itself has been built. To build them separately use:
 
 ```bash
 npm install
