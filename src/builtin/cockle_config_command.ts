@@ -98,10 +98,7 @@ export class CockleConfigCommand extends BuiltinCommand {
 
     const colorByColumn =
       stdout.isTerminal() && environment.color ? BorderTable.defaultColorByColumn() : undefined;
-    const showAll =
-      !args.version.isSet &&
-      !args.worker.isSet &&
-      !Object.values(subcommands).some(sub => sub.isSet);
+    const showAll = !args.version.isSet && !args.worker.isSet && !args.isSubcommandSet;
     const simple = args.simple.isSet;
 
     // In simple output a table is separated from any preceding output by a blank line.

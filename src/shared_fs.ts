@@ -17,15 +17,18 @@ export namespace SharedFS {
   /**
    * Top-level directories not created in wasm modules that we want to create and share between
    * commands.
-   * Would like to include `/etc` and `/usr` but these are used by .data files (in commands `less`,
-   * `nano` and `vim`) so exclude them until we have a system for sharing data files from packages
-   * (such as `ncurses`) between commands.
+   * There is a workaround in WasmCommandRunner to deal with directories that are used by .data
+   * files (in commands `less`, `nano` and `vim`) such as '/etc' and '/usr'.
    */
   export const NON_WASM_DIRECTORIES_SHARED: readonly string[] = [
     '/bin',
+    '/conda-meta',
+    '/etc',
     '/include',
     '/lib',
-    '/share'
+    '/share',
+    '/sysconfigdata',
+    '/usr'
   ];
 
   /**

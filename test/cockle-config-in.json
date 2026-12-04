@@ -12,6 +12,10 @@
         "lua": {}
       }
     },
+    "mamba-js": {
+      "local_directory": "../sample-commands/mamba-js/lib",
+      "wasm": false
+    },
     "nano": {},
     "ripgrep": {
       "modules": {

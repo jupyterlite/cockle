@@ -11,6 +11,13 @@ import { PathType } from './tab_complete';
  * Arguments for a command, used by builtin, external and javascript commands.
  */
 export abstract class CommandArguments {
+  /**
+   * Whether any subcommand is set.
+   */
+  get isSubcommandSet(): boolean {
+    return Object.values(this.subcommands ?? {}).some(sub => sub.isSet);
+  }
+
   parse(args: string[]): this {
     // Use copy of args to avoid modifying caller's args.
     this._parseToRun(args.slice());
