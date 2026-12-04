@@ -83,6 +83,7 @@ jobs:
             src/version.ts
             test/dist
             demo/dist
+            sample-commands/util-js/lib
 
   test:
     name: 'Test ${{ matrix.os }} ${{ matrix.browser }}'

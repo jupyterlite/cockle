@@ -28,6 +28,8 @@
         "eslint:check": "eslint . --cache",
         "lint": "npm run prettier && npm run eslint",
         "lint:check": "npm run prettier:check && npm run eslint:check",
+        "postbuild": "npm run postbuild:util-js",
+        "postbuild:util-js": "npm --prefix sample-commands/util-js install && npm --prefix sample-commands/util-js run build",
         "prebuild": "node -p \"'export const COCKLE_VERSION = ' + JSON.stringify(require('./package.json').version) + ';'\" > src/version.ts",
         "prepack": "npm install && npm run build",
         "prettier": "prettier --list-different --write \"**/*{.ts,.tsx,.js,.jsx,.css,.json,.md,.yml}\"",

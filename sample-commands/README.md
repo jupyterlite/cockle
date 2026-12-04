@@ -7,5 +7,10 @@ Sample commands of the following types that are used in both the `demo` and the 
 - `util-js`: JavaScript commands, see [util-js/README.md](util-js/README.md).
 - `util-wasm`: WebAssembly commands, see [util-wasm/README.md](util-wasm/README.md).
 
+Compiled outputs are only checked in if they cannot be built using `npm` alone. The `external`
+commands are compiled by the `test` and `demo` builds and the `util-js` commands are built
+automatically by the top-level build, so neither has checked-in outputs. The `util-wasm` commands
+need `emscripten` to build so their outputs are checked in.
+
 The JavaScript and WebAssembly commands are loaded using `local_directory` entries in
 `test/cockle-config-in.json` and `demo/cockle-config-in.json`.
