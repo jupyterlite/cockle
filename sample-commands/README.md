@@ -4,6 +4,8 @@ Sample commands of the following types that are used in both the `demo` and the 
 
 - `external`: external commands that run in the main UI thread, registered using the
   `externalCommands` shell option.
+- `mamba-js`: JavaScript command to install packages from emscripten-forge, see
+  [mamba-js/README.md](mamba-js/README.md).
 - `util-js`: JavaScript commands, see [util-js/README.md](util-js/README.md).
 - `util-wasm`: WebAssembly commands, see [util-wasm/README.md](util-wasm/README.md).
 

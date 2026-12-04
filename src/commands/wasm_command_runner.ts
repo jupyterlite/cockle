@@ -176,6 +176,9 @@ export class WasmCommandRunner extends DynamicallyLoadedCommandRunner {
     // that is thrown.
     let locateFileFailed = false;
 
+    // Directories created when loading the command's .data file, to remove when it has finished.
+    const dataDirectories: string[] = [];
+
     const wasm = await wasmModule({
       thisProgram: name,
       arguments: args,
@@ -237,6 +240,45 @@ export class WasmCommandRunner extends DynamicallyLoadedCommandRunner {
             }
 
             FS.chdir(sharedFS.cwd());
+
+            // A command's .data file is loaded after this preRun, and its LZ4 loader assumes that
+            // the parent directory of each file is in memory and so has `contents`. A PROXYFS
+            // directory does not, so add empty `contents` to allow the files of the .data file to
+            // be overlaid on a proxied directory, such as `/etc/vimrc` in `vim`. If the shared file
+            // system has a file of the same name, the .data file's copy is used by this command.
+            // The files of the .data file are also added to the listing of the proxied directory,
+            // which otherwise only contains the files of the shared file system, so that they can
+            // be found using wildcards such as `/usr/local/share/nano/*.nanorc` in `nano`.
+            // This workaround may be sensitive to emscripten version.
+            const LZ4 = (module as any).LZ4;
+            if (LZ4 !== undefined) {
+              const createNode = LZ4.createNode;
+              LZ4.createNode = (parent: any, ...rest: any[]) => {
+                if (parent && parent.contents === undefined) {
+                  parent.contents = {};
+                  const { readdir } = parent.node_ops;
+                  parent.node_ops = {
+                    ...parent.node_ops,
+                    readdir: (node: any) => [
+                      ...new Set([...readdir(node), ...Object.keys(node.contents)])
+                    ]
+                  };
+                }
+                return createNode.call(LZ4, parent, ...rest);
+              };
+            }
+
+            const createPath = FS.createPath;
+            (FS as any).createPath = (parent: any, path: string, ...rest: any[]) => {
+              let current = typeof parent === 'string' ? parent : FS.getPath(parent);
+              for (const part of path.split('/').filter(Boolean)) {
+                current = fileSystem.PATH.join2(current, part);
+                if (!sharedFS.analyzePath(current).exists) {
+                  dataDirectories.push(current);
+                }
+              }
+              return (createPath as any)(parent, path, ...rest);
+            };
           }
 
           if (ENV !== undefined) {
@@ -315,7 +357,18 @@ export class WasmCommandRunner extends DynamicallyLoadedCommandRunner {
       .catch((err: unknown) => {
         throw locateFileFailed ? new LoadCommandError(name) : err;
       })
-      .finally(() => this.module.release());
+      .finally(() => {
+        this.module.release();
+
+        // Remove the directories created for the .data file, deepest first.
+        for (const dir of dataDirectories.reverse()) {
+          try {
+            fileSystem.FS.rmdir(dir);
+          } catch {
+            // Directory is not empty, or is not in the shared file system.
+          }
+        }
+      });
 
     // Flush the remaining output bytes.
     stdoutHandler?.flush();
