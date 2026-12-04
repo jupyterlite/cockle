@@ -15,10 +15,9 @@ mamba-js remove gzip
 
 Use `mamba-js --help` and `mamba-js <subcommand> --help` for the available options.
 
-TypeScript source code is in the `src` directory and compiled JavaScript in the `lib` directory,
-which is checked into git so that it does not have to be rebuilt for testing. The command needs to
-be rebuilt whenever there is a change to its source code, to the versions of its dependencies, or to
-the API exported by `cockle` for such commands, using:
+TypeScript source code is in the `src` directory and is compiled to JavaScript in the `lib`
+directory, which is not checked in. The command is built automatically at the end of the
+top-level `npm run build`, after `cockle` itself has been built. To build it separately use:
 
 ```bash
 npm install
