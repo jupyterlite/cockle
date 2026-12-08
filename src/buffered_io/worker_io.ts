@@ -38,8 +38,8 @@ export abstract class WorkerIO implements IWorkerIO {
     }
 
     // Negative timeoutMs means wait forever (infinite timeout).
-    // Zero timeout means return immediately.
-    if (!this._readable() && timeoutMs !== 0) {
+    // Zero timeout means return immediately, but still check for input that is already waiting.
+    if (!this._readable()) {
       this._postRead(this._getStdin(timeoutMs));
     }
     return this._readable();

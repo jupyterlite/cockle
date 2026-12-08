@@ -180,6 +180,23 @@ describeCoiAndNonCoi('wasm-test', () => {
       expect(output).toMatch(/^wasm-test stdinchar\r\naABB {2}cC\^D\r\n/);
     });
 
+    test(`should read from stdin via ${stdinOption} after poll with zero timeout`, async ({
+      page,
+      supportsSAB
+    }) => {
+      test.skip(stdinOption === 'sab' && !supportsSAB, 'SAB not available');
+      // A poll with zero timeout must see input that arrives after the command has started.
+      const output = await page.evaluate(async stdinOption => {
+        const { shellSetupEmpty, terminalInput } = globalThis.cockle;
+        const { shell, output } = await shellSetupEmpty({ stdinOption });
+        const cmd = shell.inputLine('wasm-test stdinpoll');
+        await terminalInput(shell, ['a']);
+        await cmd;
+        return output.text;
+      }, stdinOption);
+      expect(output).toMatch(/^wasm-test stdinpoll\r\naA\r\n/);
+    });
+
     test(`should read unicode from stdin via ${stdinOption}`, async ({ page, supportsSAB }) => {
       test.skip(stdinOption === 'sab' && !supportsSAB, 'SAB not available');
       const output = await page.evaluate(async stdinOption => {
