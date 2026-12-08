@@ -6,7 +6,7 @@ test.describe('mamba-js command', () => {
   // server and use just a single test for everything rather than many small tests.
   test.use({ baseURL: 'http://localhost:8000', supportsSAB: false });
 
-  test('should install, use and remove package', async ({ page }) => {
+  test('should install, use and remove command package', async ({ page }) => {
     const ret = await page.evaluate(async () => {
       const { shell, output } = await globalThis.cockle.shellSetupEmpty();
       const lines = [
@@ -58,5 +58,65 @@ test.describe('mamba-js command', () => {
     // Remove, after which the package is no longer listed and the command no longer exists.
     expect(output[11]).not.toMatch(/gzip/);
     expect(output[12]).toMatch(/command not found/);
+  });
+
+  test('should install and remove python packages and top-level directory', async ({ page }) => {
+    const ret = await page.evaluate(async () => {
+      const { shell, output } = await globalThis.cockle.shellSetupEmpty();
+      const lines = [
+        'ls /',
+        'stat -c %a /lib',
+        'stat -c %a /sysconfigdata',
+        'mamba-js install numpy',
+        'stat -c %a /lib /sysconfigdata',
+        'find /lib -name "_multiarray_umath.cpython-*.so"',
+        'mamba-js install contourpy six',
+        'find /lib -name "_contourpy.cpython-*.so"', // wasm package.
+        'find /lib -name six.py', // noarch package.
+        'stat -c %a /site-packages',
+        'mamba-js remove numpy contourpy six',
+        'ls /'
+      ];
+      const ret: [number, string][] = [];
+      for (const line of lines) {
+        await shell.inputLine(line);
+        ret.push([await shell.exitCode(), output.textAndClear()]);
+      }
+      return ret;
+    });
+
+    const exitCodes = ret.map(([exitCode]) => exitCode);
+    const output = ret.map(([, text]) => text);
+
+    // All commands succeed except the stat of /sysconfigdata before it exists, and of /site-packages
+    // which must not exist.
+    expect(exitCodes).toEqual([0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0]);
+
+    // Before install, /lib exists with top-level directory permissions but /sysconfigdata does not.
+    expect(output[1]).toMatch(/\r\n770\r\n/);
+    expect(output[2]).toMatch(/No such file or directory/);
+
+    // Installing numpy also installs python, which creates the new top-level directory
+    // /sysconfigdata with the same permissions as /lib, which are unchanged.
+    expect(output[3]).toMatch(/\+ numpy/);
+    expect(output[4]).toMatch(/\r\n770\r\n770\r\n/);
+    expect(output[5]).toMatch(
+      /\r\n\/lib\/python\d+\.\d+\/site-packages\/numpy\/_core\/_multiarray_umath\..*\.so\r\n/
+    );
+
+    // contourpy is a wasm package, which is installed directly in python's site-packages.
+    expect(output[6]).toMatch(/\+ contourpy/);
+    expect(output[7]).toMatch(
+      /\r\n\/lib\/python\d+\.\d+\/site-packages\/contourpy\/_contourpy\..*\.so\r\n/
+    );
+
+    // six is a noarch package, which mambajs has to relocate to python's site-packages.
+    expect(output[6]).toMatch(/\+ six/);
+    expect(output[8]).toMatch(/\r\n\/lib\/python\d+\.\d+\/site-packages\/six\.py\r\n/);
+    expect(output[9]).toMatch(/No such file or directory/);
+
+    // Removing all packages removes the top-level directories that mamba-js created, but not those
+    // that already existed such as /lib.
+    expect(output[11]).toEqual(output[0]);
   });
 });

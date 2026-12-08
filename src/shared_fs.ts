@@ -22,12 +22,10 @@ export namespace SharedFS {
    */
   export const NON_WASM_DIRECTORIES_SHARED: readonly string[] = [
     '/bin',
-    '/conda-meta',
     '/etc',
     '/include',
     '/lib',
     '/share',
-    '/sysconfigdata',
     '/usr'
   ];
 

@@ -9,6 +9,7 @@ import {
 } from '@emscripten-forge/mambajs';
 import mambajsPackage from '@emscripten-forge/mambajs/package.json';
 import type { IInstalledData, ILogger } from '@emscripten-forge/mambajs-core';
+import { getPythonVersion } from '@emscripten-forge/mambajs-core';
 import { initUntarJS } from '@emscripten-forge/untarjs';
 import untarjsPackage from '@emscripten-forge/untarjs/package.json';
 import type {
@@ -122,15 +123,20 @@ export async function run(context: IJavaScriptRunContext): Promise<number> {
         );
       }
 
-      const { lock: oldLock, paths: oldPaths } = existing ?? {
+      const {
+        lock: oldLock,
+        paths: oldPaths,
+        topLevelDirs
+      } = existing ?? {
         lock: emptyLock(platform),
-        paths: {}
+        paths: {},
+        topLevelDirs: []
       };
       const newLock = await install(packages, oldLock, channels, logger);
       // Not atomic: if updateEnv fails part way through, the lock is not saved and no longer matches
       // the installed files.
-      const paths = await updateEnv(context, oldLock, newLock, oldPaths);
-      saveEnvLock(context, newLock, paths);
+      const paths = await updateEnv(context, oldLock, newLock, oldPaths, topLevelDirs);
+      saveEnvLock(context, newLock, paths, topLevelDirs);
     } else if (subcommands.list.isSet) {
       const envLock = loadEnvLock(context);
       if (envLock !== undefined) {
@@ -142,9 +148,14 @@ export async function run(context: IJavaScriptRunContext): Promise<number> {
         throw new Error('No packages specified');
       }
 
-      const { lock: oldLock, paths: oldPaths } = loadEnvLock(context) ?? {
+      const {
+        lock: oldLock,
+        paths: oldPaths,
+        topLevelDirs
+      } = loadEnvLock(context) ?? {
         lock: emptyLock(DEFAULT_PLATFORM),
-        paths: {}
+        paths: {},
+        topLevelDirs: []
       };
       let newLock = await remove(packages, oldLock, logger);
       if (oldLock.specs.every(spec => packages.includes(packageNameFromSpec(spec) ?? ''))) {
@@ -153,8 +164,8 @@ export async function run(context: IJavaScriptRunContext): Promise<number> {
       }
       // Not atomic: if updateEnv fails part way through, the lock is not saved and no longer matches
       // the installed files.
-      const paths = await updateEnv(context, oldLock, newLock, oldPaths);
-      saveEnvLock(context, newLock, paths);
+      const paths = await updateEnv(context, oldLock, newLock, oldPaths, topLevelDirs);
+      saveEnvLock(context, newLock, paths, topLevelDirs);
     }
   } catch (err) {
     context.stderr.write(`${err}\n`);
@@ -179,6 +190,9 @@ const PLATFORMS = ['emscripten-wasm32', 'emscripten-wasm64'] as const;
 type Platform = (typeof PLATFORMS)[number];
 const DEFAULT_PLATFORM: Platform = 'emscripten-wasm32';
 const DEFAULT_CHANNELS = ['https://prefix.dev/emscripten-forge/6x', 'conda-forge'];
+// Same as cockle's SharedFS.TOP_LEVEL_DIRECTORY_PERMISSIONS, which is not exported.
+const TOP_LEVEL_DIRECTORY_PERMISSIONS = 0o770;
+// Untarjs fetched from CDN to avoid bundling it with this command.
 const UNTARJS_WASM_URL = `https://cdn.jsdelivr.net/npm/@emscripten-forge/untarjs@${untarjsPackage.version}/lib/unpack.wasm`;
 
 function createLogger(context: IJavaScriptRunContext): ILogger {
@@ -215,11 +229,12 @@ function isSupportedPlatform(platform: string): platform is Platform {
 }
 
 /**
- * Load the lock and the paths of the installed files saved by a previous call, if any.
+ * Load the lock, the paths of the installed files and the top-level directories created by
+ * mamba-js, as saved by a previous call, if any.
  */
 function loadEnvLock(
   context: IJavaScriptRunContext | IJavaScriptTabCompleteContext
-): { lock: ILock; paths: IInstalledData['paths'] } | undefined {
+): { lock: ILock; paths: IInstalledData['paths']; topLevelDirs: string[] } | undefined {
   const { FS } = context.fileSystem;
   if (!FS.analyzePath(ENV_LOCK_FILE).exists) {
     return undefined;
@@ -228,34 +243,53 @@ function loadEnvLock(
 }
 
 /**
- * Save the lock and the paths of the installed files, so that later calls know what is installed.
+ * Save the lock, the paths of the installed files and the top-level directories created by
+ * mamba-js, so that later calls know what is installed.
  */
 function saveEnvLock(
   context: IJavaScriptRunContext,
   lock: ILock,
-  paths: IInstalledData['paths']
+  paths: IInstalledData['paths'],
+  topLevelDirs: string[]
 ): void {
   const { FS } = context.fileSystem;
-  FS.writeFile(ENV_LOCK_FILE, JSON.stringify({ lock, paths }));
+  FS.writeFile(ENV_LOCK_FILE, JSON.stringify({ lock, paths, topLevelDirs }));
 }
 
 /**
  * Update the installed files from those of oldLock to those of newLock, returning the new paths.
+ * topLevelDirs are the top-level directories created by mamba-js, and are updated in place.
  */
 async function updateEnv(
   context: IJavaScriptRunContext,
   oldLock: ILock,
   newLock: ILock,
-  oldPaths: IInstalledData['paths']
+  oldPaths: IInstalledData['paths'],
+  topLevelDirs: string[]
 ): Promise<IInstalledData['paths']> {
   const { FS, PATH } = context.fileSystem;
 
-  // mambajs removes directories that it empties, but the top-level directories must be kept.
+  // mambajs removes directories that it empties, but top-level directories must be kept unless
+  // they were created by mamba-js.
   const mambaFS = Object.create(FS);
   mambaFS.rmdir = (path: string) => {
     if (PATH.dirname(path) !== '/') {
       FS.rmdir(path);
+    } else if (topLevelDirs.includes(path)) {
+      FS.rmdir(path);
+      topLevelDirs.splice(topLevelDirs.indexOf(path), 1);
     }
+  };
+
+  // mambajs creates directories without specifying permissions, but new top-level directories must
+  // have the same permissions as the existing ones.
+  mambaFS.mkdirTree = (path: string, mode?: number) => {
+    const topLevelName = path.split('/').find(name => name !== '');
+    if (topLevelName !== undefined && !FS.analyzePath(`/${topLevelName}`).exists) {
+      FS.mkdir(`/${topLevelName}`, TOP_LEVEL_DIRECTORY_PERMISSIONS);
+      topLevelDirs.push(`/${topLevelName}`);
+    }
+    FS.mkdirTree(path, mode);
   };
 
   // Minimal emscripten Module: mambajs uses FS and waits for run dependencies.
@@ -270,16 +304,25 @@ async function updateEnv(
   // mambajs creates directories relative to cwd but writes files to absolute paths.
   const cwd = FS.cwd();
   FS.chdir('/');
+
+  // mambajs may create new top-level directories, so make the root directory writable whilst it
+  // runs and restore its permissions afterwards.
+  const rootMode = FS.stat('/').mode;
+  FS.chmod('/', rootMode | 0o200);
   try {
     const { paths } = await updatePackagesInEmscriptenFS({
       oldLock,
       newLock,
       paths: oldPaths,
       Module,
-      untarjs
+      untarjs,
+      // mambajs only looks for python in the new packages, so pass the version from the whole lock
+      // otherwise noarch python packages are not relocated to lib/pythonX.Y/site-packages.
+      pythonVersion: getPythonVersion(newLock)
     });
     return paths;
   } finally {
+    FS.chmod('/', rootMode);
     FS.chdir(cwd);
   }
 }
