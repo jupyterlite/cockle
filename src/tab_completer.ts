@@ -4,7 +4,7 @@ import { stringWidth } from './char_width';
 import type { ICommandLine } from './command_line';
 import type { IRunContext } from './context';
 import { CommandNode, parse } from './parse';
-import { findCommandRunner, matchExeNames } from './shell_impl';
+import { findCommandRunner, matchExeNames } from './shell_impl/find_exe';
 import type { ITabCompleteResult } from './tab_complete';
 import { PathType } from './tab_complete';
 import type { Termios } from './termios';

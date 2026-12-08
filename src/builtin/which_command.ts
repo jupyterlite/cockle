@@ -3,7 +3,7 @@ import { BooleanArgument, PositionalArguments } from '../argument';
 import { CommandArguments } from '../arguments';
 import type { IRunContext, ITabCompleteContext } from '../context';
 import { ExitCode } from '../exit_code';
-import { findExePath, matchExeNames } from '../shell_impl';
+import { findExePath, matchExeNames } from '../shell_impl/find_exe';
 import type { ITabCompleteResult } from '../tab_complete';
 
 class WhichArguments extends CommandArguments {

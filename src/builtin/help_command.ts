@@ -1,7 +1,7 @@
 import { BuiltinCommand } from './builtin_command';
 import { BooleanArgument, PositionalArguments } from '../argument';
 import { CommandArguments } from '../arguments';
-import { CommandType } from '../commands';
+import { CommandType } from '../commands/command_type';
 import type { IRunContext, ITabCompleteContext } from '../context';
 import { ExitCode } from '../exit_code';
 import type { ITabCompleteResult } from '../tab_complete';

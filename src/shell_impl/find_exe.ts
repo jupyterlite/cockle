@@ -1,5 +1,5 @@
 import type { CommandRegistry, ICommandRunner } from '../commands';
-import { FileCommandModule } from '../commands';
+import { FileCommandModule } from '../commands/file_command_module';
 import type { IFileSystem } from '../file_system';
 
 /**
