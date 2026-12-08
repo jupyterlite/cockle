@@ -1,11 +1,13 @@
 #include <ctype.h>
 #include <errno.h>
+#include <poll.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
 #include <termios.h>
+#include <time.h>
 #include <unistd.h>
 #include <emscripten/version.h>
 
@@ -115,6 +117,33 @@ int main(int argc, char** argv) {
         fflush(stdout);
       }
     }
+
+    tcsetattr(0, TCSANOW, &termiosOld);  // Restore original termios settings.
+  }
+
+  if (argsInclude(argc, argv, "stdinpoll")) {
+    // Poll stdin with a zero timeout until it is readable, then read a single character and echo
+    // it back as upper case. Character buffered. Gives up if stdin is not readable in 5 seconds.
+    struct termios termiosOld, termiosNew;
+    tcgetattr(0, &termiosOld);
+    termiosNew = termiosOld;
+    termiosNew.c_lflag &= ~ICANON;
+    tcsetattr(0, TCSANOW, &termiosNew);
+
+    struct pollfd pfd = { .fd = STDIN_FILENO, .events = POLLIN };
+    int readable = 0;
+    time_t start = time(NULL);
+    while (!readable && time(NULL) - start < 5) {
+      readable = poll(&pfd, 1, 0) > 0 && (pfd.revents & POLLIN);
+    }
+
+    char ch;
+    if (readable && read(STDIN_FILENO, &ch, 1) == 1) {
+      printf("%c\n", toupper(ch));
+    } else {
+      printf("stdinpoll: timeout\n");
+    }
+    fflush(stdout);
 
     tcsetattr(0, TCSANOW, &termiosOld);  // Restore original termios settings.
   }
