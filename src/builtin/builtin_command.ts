@@ -1,5 +1,5 @@
 import type { ICommandRunner } from '../commands';
-import { CommandType } from '../commands';
+import { CommandType } from '../commands/command_type';
 import type { IRunContext } from '../context';
 import { FindCommandError } from '../error_exit_code';
 
