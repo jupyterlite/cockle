@@ -179,8 +179,13 @@ describeCoiAndNonCoi('vim command', () => {
         const { delay, shellSetupEmpty, terminalInput } = globalThis.cockle;
         const { shell, output } = await shellSetupEmpty({ color: true, stdinOption });
         await shell.inputLine('seq 50 > lines');
+        // Wait for vim to finish starting up before resizing, as a resize that arrives during
+        // startup is not redrawn in the same way. The last output of startup is '\x1b[?4m', after
+        // which vim needs a short time to start waiting for input.
+        const ready = output.contains('\x1b[?4m');
         const cmd = shell.inputLine('vim lines');
-        await delay(500);
+        await ready;
+        await delay(100);
         output.clear();
         // Do not await setSize as it does not resolve until vim exits, as the worker is blocked.
         shell.setSize({ rows: 40, columns: 80 });
