@@ -535,6 +535,65 @@ describeCoiAndNonCoi('Shell', () => {
       expect(csc[7]).toEqual({ commandId: 2, state: 'running' });
       expect(csc[8]).toEqual({ commandId: 2, state: 'finished', exitCode: 2 });
     });
+
+    test('should emit finished commandStateChanged signal if builtin command throws', async ({
+      page
+    }) => {
+      const output = await page.evaluate(async () => {
+        const { commandStateChanged, shell } = await globalThis.cockle.shellSetupEmpty({
+          wantCommandStateChanged: true
+        });
+        await shell.inputLine('cd a b'); // Throws GeneralError.
+        const exitCode0 = await shell.exitCode();
+
+        await shell.inputLine('which ls'); // Subsequent command is unaffected.
+        const exitCode1 = await shell.exitCode();
+
+        return { exitCodes: [exitCode0, exitCode1], commandStateChanged };
+      });
+      expect(output.exitCodes).toEqual([1, 0]);
+
+      const csc = output.commandStateChanged;
+      expect(csc).toHaveLength(6);
+
+      expect(csc[0]).toEqual({ commandId: 0, state: 'loading', name: 'cd', args: ['a', 'b'] });
+      expect(csc[1]).toEqual({ commandId: 0, state: 'running' });
+      expect(csc[2]).toEqual({ commandId: 0, state: 'finished', exitCode: 1 });
+
+      expect(csc[3]).toEqual({ commandId: 1, state: 'loading', name: 'which', args: ['ls'] });
+      expect(csc[4]).toEqual({ commandId: 1, state: 'running' });
+      expect(csc[5]).toEqual({ commandId: 1, state: 'finished', exitCode: 0 });
+    });
+
+    test('should emit finished commandStateChanged signal if external command throws', async ({
+      page
+    }) => {
+      const output = await page.evaluate(async () => {
+        const externalCommands = [
+          {
+            name: 'external-throw',
+            command: async () => {
+              throw new Error('external-throw error');
+            }
+          }
+        ];
+        const { commandStateChanged, shell } = await globalThis.cockle.shellSetupEmpty({
+          externalCommands,
+          wantCommandStateChanged: true
+        });
+        await shell.inputLine('external-throw');
+        const exitCode = await shell.exitCode();
+        return { exitCode, commandStateChanged };
+      });
+      expect(output.exitCode).toEqual(126);
+
+      const csc = output.commandStateChanged;
+      expect(csc).toHaveLength(3);
+
+      expect(csc[0]).toEqual({ commandId: 0, state: 'loading', name: 'external-throw', args: [] });
+      expect(csc[1]).toEqual({ commandId: 0, state: 'running' });
+      expect(csc[2]).toEqual({ commandId: 0, state: 'finished', exitCode: 126 });
+    });
   });
 
   test.describe('multiline input', () => {

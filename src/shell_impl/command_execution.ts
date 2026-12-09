@@ -271,8 +271,8 @@ export class CommandExecutor {
     output: IOutput,
     error: IOutput
   ): Promise<number> {
-    let commandId: number = -1; // eslint-disable-line no-useless-assignment
-    let exitCode: number = ExitCode.SUCCESS; // eslint-disable-line no-useless-assignment
+    let commandId: number = -1;
+    let exitCode: number = ExitCode.SUCCESS;
     try {
       const fields: Field[] = expandFields(tokens.slice(assignmentCount + 1), environment);
       const args: string[] = expandFilenames(fields, this._runContext.fileSystem);
@@ -293,6 +293,9 @@ export class CommandExecutor {
       });
 
       exitCode = await runner.run(this._runContext);
+    } catch (err) {
+      exitCode = err instanceof ErrorExitCode ? err.exitCode : ExitCode.GENERAL_ERROR;
+      throw err;
     } finally {
       this._flushOutputs(output, error);
 
@@ -308,13 +311,16 @@ export class CommandExecutor {
       if (temporaryEnvironment) {
         this._runContext.environment = savedEnvironment;
       }
-    }
 
-    this._options.commandStateChangedCallback({
-      commandId,
-      exitCode,
-      state: 'finished'
-    });
+      // Emit 'finished' even if the command throws, but only if 'loading' was emitted.
+      if (commandId !== -1) {
+        this._options.commandStateChangedCallback({
+          commandId,
+          exitCode,
+          state: 'finished'
+        });
+      }
+    }
     return exitCode;
   }
 

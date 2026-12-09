@@ -6,7 +6,9 @@ import type { IExternalCommand } from './external_command';
 
 export interface IShell extends IObservableDisposable {
   /**
-   * Signal emitted just before and after a command is run.
+   * Signal emitted each time the state of a command changes: 'loading' before the command is
+   * loaded, 'running' just before it starts to run, and 'finished' when it has finished.
+   * Each command in a pipeline emits its own signals, identified by a unique `commandId`.
    */
   readonly commandStateChanged: ISignal<this, IShell.ICommandStateChangedArgs>;
 
@@ -162,7 +164,7 @@ export namespace IShell {
     commandId: number;
 
     /**
-     * Command state, goes from 'loading' through 'running' to 'finished'.
+     * Command state.
      */
     state: CommandState;
 
