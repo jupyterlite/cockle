@@ -371,7 +371,7 @@ describeCoiAndNonCoi('TabCompleter', () => {
 
     test('should match command subcommand string possibles', async ({ page }) => {
       expect(await shellInputsSimple(page, ['c', 'o', '\t', 'c', '\t', 'j', '\t'])).toMatch(
-        /^cockle-config command j\r\njoin {6}js-pager {2}js-tab {4}js-test\r\n/
+        /^cockle-config command j\r\njoin {6}jq {8}js-pager {2}js-tab {4}js-test\r\n/
       );
 
       expect(
