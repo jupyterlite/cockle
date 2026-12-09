@@ -101,6 +101,10 @@ export async function externalCommand(context: IExternalRunContext): Promise<num
     await delay(2000); // 2 second sleep.
   }
 
+  if (args.includes('throw')) {
+    throw new Error(`This is an error thrown by external command ${context.name}`);
+  }
+
   if (args.includes('exitCode')) {
     return ExitCode.GENERAL_ERROR;
   }

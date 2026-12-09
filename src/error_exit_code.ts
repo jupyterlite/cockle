@@ -39,8 +39,8 @@ export class ImproperUseError extends ErrorExitCode {
 }
 
 export class RunCommandError extends ErrorExitCode {
-  constructor(commandName: string) {
-    super(ExitCode.CANNOT_RUN_COMMAND, `'${commandName}': cannot run command`);
+  constructor(commandName: string, errorText?: string) {
+    super(ExitCode.CANNOT_RUN_COMMAND, errorText || `'${commandName}': command failed`);
   }
 }
 

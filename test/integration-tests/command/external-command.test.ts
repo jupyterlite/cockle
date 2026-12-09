@@ -62,6 +62,17 @@ cmdName.forEach(cmdName => {
       expect(exitCodes).toEqual([0, 1]);
     });
 
+    test('should report error and exit code if command throws', async ({ page }) => {
+      const output = await page.evaluate(async cmdName => {
+        const { externalCommands, shellSetupEmpty } = globalThis.cockle;
+        const { shell, output } = await shellSetupEmpty({ externalCommands });
+        await shell.inputLine(`${cmdName} throw`);
+        return [await shell.exitCode(), output.text];
+      }, cmdName);
+      expect(output[0]).toEqual(126);
+      expect(output[1]).toMatch('Error: This is an error thrown by external command ' + cmdName);
+    });
+
     test('should set new environment variable', async ({ page }) => {
       const output = await page.evaluate(async cmdName => {
         const { externalCommands, shellSetupEmpty } = globalThis.cockle;
@@ -407,12 +418,9 @@ describeCoiAndNonCoi('tab complete js-tab command', () => {
       return output.text;
     });
     const lines = output.split('\r\n');
-    expect(lines[1]).toEqual(
-      'color        exitCode     onsignal     size         stderr       stdinchar'
-    );
-    expect(lines[2]).toEqual(
-      'environment  name         shellId      sleep        stdin        stdout'
-    );
+    expect(lines[1]).toEqual('color        name         size         stdin        throw');
+    expect(lines[2]).toEqual('environment  onsignal     sleep        stdinchar');
+    expect(lines[3]).toEqual('exitCode     shellId      stderr       stdout');
   });
 
   test('should match the single possible starting with letter n', async ({ page }) => {
