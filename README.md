@@ -35,6 +35,7 @@ name as the package unless otherwise specified:
 - `findutils`: `find` command
 - [`git2cpp`](https://git2cpp.readthedocs.io/): a `git` implementation
 - `grep`
+- `jq`
 - `less`
 - `lua`
 - `nano`
