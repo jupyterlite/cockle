@@ -39,8 +39,18 @@ export abstract class WorkerIO implements IWorkerIO {
 
     // Negative timeoutMs means wait forever (infinite timeout).
     // Zero timeout means return immediately, but still check for input that is already waiting.
-    if (!this._readable()) {
-      this._postRead(this._getStdin(timeoutMs));
+    // This check is skipped if the main thread has recently replied that nothing is waiting, to
+    // avoid a request for each of many zero timeout polls in quick succession.
+    if (
+      !this._readable() &&
+      (timeoutMs !== 0 ||
+        performance.now() - this._lastEmptyReplyTime >= WorkerIO.ZERO_TIMEOUT_POLL_INTERVAL_MS)
+    ) {
+      const result = this._getStdin(timeoutMs);
+      if (result === '') {
+        this._lastEmptyReplyTime = performance.now();
+      }
+      this._postRead(result);
     }
     return this._readable();
   }
@@ -128,6 +138,10 @@ export abstract class WorkerIO implements IWorkerIO {
   private _available?: PromiseDelegate<void>;
   protected _enabled: boolean = false;
   private _eof = false; // End-of-file received but not yet read.
+
+  // Minimum time between a reply that nothing is waiting and the next zero timeout poll request.
+  private static readonly ZERO_TIMEOUT_POLL_INTERVAL_MS = 10;
+  private _lastEmptyReplyTime = Number.NEGATIVE_INFINITY;
 
   protected _readBuffer: number[] = [];
 }
