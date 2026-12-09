@@ -66,7 +66,7 @@ export function isSupported(seq: string): boolean {
  */
 export function removeUnsupported(text: string): string {
   let ret = '';
-  for (let i = 0; i < text.length; ) {
+  for (let i = 0; i < text.length;) {
     if (text[i] === '\x1b') {
       const seq = escapeSequenceAt(text, i);
       i += seq.length;

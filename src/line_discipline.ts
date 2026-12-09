@@ -42,14 +42,7 @@ const SP = 32; // Space
 type EraseAction = 'VERASE' | 'VWERASE' | 'VKILL';
 
 type KeyAction =
-  | EraseAction
-  | 'VEOF'
-  | 'VEOL'
-  | 'VREPRINT'
-  | 'VLNEXT'
-  | 'VSTART'
-  | 'VSTOP'
-  | 'VINTR';
+  EraseAction | 'VEOF' | 'VEOL' | 'VREPRINT' | 'VLNEXT' | 'VSTART' | 'VSTOP' | 'VINTR';
 
 // Control characters that are echoed as ^X if ECHOCTL is set.
 function isEchoedAsCaret(c: number): boolean {
@@ -105,7 +98,7 @@ export class LineDiscipline {
     text = this._incompleteEscape + text;
     this._incompleteEscape = '';
 
-    for (let i = 0; i < text.length; ) {
+    for (let i = 0; i < text.length;) {
       const c = text.charCodeAt(i);
       if (c !== ESC) {
         this._outputChar(c);
