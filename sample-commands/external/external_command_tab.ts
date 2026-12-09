@@ -31,7 +31,8 @@ class TestArguments extends CommandArguments {
         'stderr',
         'stdin',
         'stdinchar',
-        'stdout'
+        'stdout',
+        'throw'
       ]
     })
   });
@@ -145,6 +146,10 @@ export async function externalRun(context: IExternalRunContext): Promise<number>
 
   if (args.includes('sleep')) {
     await delay(2000); // 2 second sleep.
+  }
+
+  if (args.includes('throw')) {
+    throw new Error(`This is an error thrown by external command ${context.name}`);
   }
 
   if (args.includes('exitCode')) {

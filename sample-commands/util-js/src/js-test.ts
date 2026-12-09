@@ -131,6 +131,10 @@ export async function run(context: IJavaScriptRunContext): Promise<number> {
     await delay(2000); // 2 second sleep.
   }
 
+  if (args.includes('throw')) {
+    throw new Error(`This is an error thrown by javascript command ${context.name}`);
+  }
+
   if (args.includes('exitCode')) {
     return ExitCode.GENERAL_ERROR;
   }

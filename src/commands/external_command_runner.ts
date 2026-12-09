@@ -38,7 +38,7 @@ export class ExternalCommandRunner implements ICommandRunner {
 
     context.commandRegistry.commandStateChangedCallback({ commandId, state: 'running' });
 
-    const { exitCode, environmentChanges, error } = await this.callExternalCommand(
+    const { exitCode, environmentChanges, errorText } = await this.callExternalCommand(
       name,
       args,
       Object.fromEntries(environment),
@@ -48,9 +48,9 @@ export class ExternalCommandRunner implements ICommandRunner {
       context.termios.get()
     );
 
-    if (error) {
+    if (errorText !== undefined) {
       // Same behaviour as a JavaScript command that throws an error.
-      throw new RunCommandError(name);
+      throw new RunCommandError(name, errorText);
     }
 
     if (environmentChanges !== undefined) {

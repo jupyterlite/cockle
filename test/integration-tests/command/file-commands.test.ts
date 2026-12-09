@@ -137,6 +137,16 @@ describeCoiAndNonCoi('JavaScript command in file system', () => {
     expect(exitCodes).toEqual([0, 1]);
   });
 
+  test('should report error and exit code if command throws', async ({ page }) => {
+    const output = await page.evaluate(async fsTabOptions => {
+      const { shell, output } = await globalThis.cockle.shellSetupEmpty(fsTabOptions);
+      await shell.inputLine('fs-tab throw');
+      return [await shell.exitCode(), output.text];
+    }, fsTabOptions);
+    expect(output[0]).toEqual(126);
+    expect(output[1]).toMatch('Error: This is an error thrown by javascript command fs-tab');
+  });
+
   test('should run using absolute and relative paths', async ({ page }) => {
     const output = await shellLineSimpleN(
       page,
@@ -290,8 +300,8 @@ describeCoiAndNonCoi('tab complete command in file system', () => {
     const output = await shellInputsSimple(page, 'fs-tab \t'.split(''), fsTabOptions);
     const lines = output.split('\r\n');
     expect(lines[1]).toEqual('color        name         shellId      stderr       stdout');
-    expect(lines[2]).toEqual('environment  onsignal     size         stdin        writefile');
-    expect(lines[3]).toEqual('exitCode     readfile     sleep        stdinchar');
+    expect(lines[2]).toEqual('environment  onsignal     size         stdin        throw');
+    expect(lines[3]).toEqual('exitCode     readfile     sleep        stdinchar    writefile');
   });
 
   test('should match the single possible starting with letter w', async ({ page }) => {

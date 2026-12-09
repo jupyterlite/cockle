@@ -69,8 +69,7 @@ export class JavascriptCommandRunner extends DynamicallyLoadedCommandRunner {
     try {
       return await jsModule.run(jsContext);
     } catch (err) {
-      console.error(`JavascriptCommandRunner: ${err}`);
-      throw new RunCommandError(name);
+      throw new RunCommandError(name, err instanceof Error ? err.message : String(err));
     }
   }
 

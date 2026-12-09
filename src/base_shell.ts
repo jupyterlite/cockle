@@ -328,8 +328,10 @@ export abstract class BaseShell implements IShell {
         const exitCode = await command(context);
         return { exitCode, environmentChanges: externalEnvironment.changed };
       } catch (err) {
-        console.error(`External command '${name}': ${err}`);
-        return { exitCode: ExitCode.CANNOT_RUN_COMMAND, error: true };
+        return {
+          exitCode: ExitCode.CANNOT_RUN_COMMAND,
+          errorText: err instanceof Error ? err.message : String(err)
+        };
       }
     };
 

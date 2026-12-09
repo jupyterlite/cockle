@@ -19,8 +19,8 @@ import type { Termios } from './termios';
 export interface IExternalCommandResult {
   exitCode: number;
   environmentChanges?: Record<string, string | undefined>;
-  // True if the command threw an error rather than returning an exit code.
-  error?: boolean;
+  // Text of the error, only set if the command threw an error rather than returning an exit code.
+  errorText?: string;
 }
 
 export interface ICallExternalCommand {
