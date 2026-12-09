@@ -410,6 +410,29 @@ cmdName.forEach(cmdName => {
       expect(output[1]).toEqual({ commandId: 0, state: 'running' });
       expect(output[2]).toEqual({ commandId: 0, exitCode: 0, state: 'finished' });
     });
+
+    test('should emit finished commandStateChanged signal if command throws', async ({ page }) => {
+      const output = await page.evaluate(async cmdName => {
+        const { commandStateChanged, shell } = await globalThis.cockle.shellSetupEmpty({
+          wantCommandStateChanged: true
+        });
+        await shell.inputLine(`${cmdName} throw`);
+        const exitCode = await shell.exitCode();
+        return { exitCode, commandStateChanged };
+      }, cmdName);
+      expect(output.exitCode).toEqual(126);
+
+      const csc = output.commandStateChanged;
+      expect(csc).toHaveLength(3);
+      expect(csc[0]).toEqual({
+        commandId: 0,
+        name: cmdName,
+        args: ['throw'],
+        state: 'loading'
+      });
+      expect(csc[1]).toEqual({ commandId: 0, state: 'running' });
+      expect(csc[2]).toEqual({ commandId: 0, exitCode: 126, state: 'finished' });
+    });
   });
 });
 
