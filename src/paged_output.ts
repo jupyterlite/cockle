@@ -24,7 +24,7 @@ function* layoutLine(
 ): Generator<{ text: string; isEscape: boolean; row: number }> {
   let row = 0;
   let column = 0;
-  for (let i = 0; i < line.length; ) {
+  for (let i = 0; i < line.length;) {
     if (line[i] === '\x1b') {
       const seq = escapeSequenceAt(line, i);
       i += seq.length;
