@@ -2,6 +2,27 @@
 
 <!-- <START NEW CHANGELOG ENTRY> -->
 
+## 1.10.1
+
+Cockle 1.10.1 is a bug fix release to to address a prompt colour regression introduced in the 1.10.0 release.
+
+([Full Changelog](https://github.com/jupyterlite/cockle/compare/v1.10.0...b113beb20f24140fded24612b852587870fdade1))
+
+### Bugs fixed
+
+- Don't colour empty prompt [#417](https://github.com/jupyterlite/cockle/pull/417) ([@ianthomas23](https://github.com/ianthomas23))
+
+### Contributors to this release
+
+The following people contributed discussions, new ideas, code and documentation contributions, and review.
+See [our definition of contributors](https://github-activity.readthedocs.io/en/latest/use/#how-does-this-tool-define-contributions-in-the-reports).
+
+([GitHub contributors page for this release](https://github.com/jupyterlite/cockle/graphs/contributors?from=2026-12-10&to=2026-12-10&type=c))
+
+@ianthomas23 ([activity](https://github.com/search?q=repo%3Ajupyterlite%2Fcockle+involves%3Aianthomas23+updated%3A2026-12-10..2026-12-10&type=Issues))
+
+<!-- <END NEW CHANGELOG ENTRY> -->
+
 ## 1.10.0
 
 Cockle 1.10.0 features significant improvements including support for `SIGWINCH` and `SIGINT` signals, improvements to quoting and escapes, a better default prompt using the `pwd`, new WASM commands `rg` (`ripgrep`) and `jq`, and a pager for JavaScript and External commands. There is experimental support for running JavaScript and WASM commands from the emscripten filesystem, and there is a new JavaScript command `mamba-js` to install command packages from Emscripten-forge for this purpose; more will follow on this in subsequent releases.
@@ -53,8 +74,6 @@ See [our definition of contributors](https://github-activity.readthedocs.io/en/l
 ([GitHub contributors page for this release](https://github.com/jupyterlite/cockle/graphs/contributors?from=2026-11-19&to=2026-12-10&type=c))
 
 @Alex-PLACET ([activity](https://github.com/search?q=repo%3Ajupyterlite%2Fcockle+involves%3AAlex-PLACET+updated%3A2026-11-19..2026-12-10&type=Issues)) | @ianthomas23 ([activity](https://github.com/search?q=repo%3Ajupyterlite%2Fcockle+involves%3Aianthomas23+updated%3A2026-11-19..2026-12-10&type=Issues))
-
-<!-- <END NEW CHANGELOG ENTRY> -->
 
 ## 1.9.1
 
