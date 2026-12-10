@@ -2,6 +2,60 @@
 
 <!-- <START NEW CHANGELOG ENTRY> -->
 
+## 1.10.0
+
+Cockle 1.10.0 features significant improvements including support for `SIGWINCH` and `SIGINT` signals, improvements to quoting and escapes, a better default prompt using the `pwd`, new WASM commands `rg` (`ripgrep`) and `jq`, and a pager for JavaScript and External commands. There is experimental support for running JavaScript and WASM commands from the emscripten filesystem, and there is a new JavaScript command `mamba-js` to install command packages from Emscripten-forge for this purpose; more will follow on this in subsequent releases.
+
+([Full Changelog](https://github.com/jupyterlite/cockle/compare/v1.9.1...91c8f2a729036141697a04c102a245d084398763))
+
+### Enhancements made
+
+- Add `jq` command to demo and tests [#415](https://github.com/jupyterlite/cockle/pull/415) ([@ianthomas23](https://github.com/ianthomas23))
+- Throttle zero-timeout poll to and from main thread [#414](https://github.com/jupyterlite/cockle/pull/414) ([@ianthomas23](https://github.com/ianthomas23))
+- Improve `mamba-js` package installation [#411](https://github.com/jupyterlite/cockle/pull/411) ([@ianthomas23](https://github.com/ianthomas23))
+- Add `mamba-js` JavaScript command to install packages from emscripten-forge [#407](https://github.com/jupyterlite/cockle/pull/407) ([@ianthomas23](https://github.com/ianthomas23))
+- Add support for running commands from the emscripten filesystem via PATH [#406](https://github.com/jupyterlite/cockle/pull/406) ([@ianthomas23](https://github.com/ianthomas23))
+- Pass environment and IFileSystem to tab completion callbacks [#405](https://github.com/jupyterlite/cockle/pull/405) ([@ianthomas23](https://github.com/ianthomas23))
+- Support argument fallthrough and `cockle-config --simple`, add MultiStringArgument [#404](https://github.com/jupyterlite/cockle/pull/404) ([@ianthomas23](https://github.com/ianthomas23))
+- Fix quoting and escaping of operators, aliases and variable names [#402](https://github.com/jupyterlite/cockle/pull/402) ([@Alex-PLACET](https://github.com/Alex-PLACET), [@ianthomas23](https://github.com/ianthomas23))
+- Support ~ to represent the home directory [#400](https://github.com/jupyterlite/cockle/pull/400) ([@ianthomas23](https://github.com/ianthomas23))
+- Handle double-width emojis [#397](https://github.com/jupyterlite/cockle/pull/397) ([@ianthomas23](https://github.com/ianthomas23))
+- Use current directory as default prompt [#395](https://github.com/jupyterlite/cockle/pull/395) ([@ianthomas23](https://github.com/ianthomas23))
+- Add `rg` command via `ripgrep` package [#394](https://github.com/jupyterlite/cockle/pull/394) ([@ianthomas23](https://github.com/ianthomas23))
+- Implement termios in main thread, and support SIGINT [#391](https://github.com/jupyterlite/cockle/pull/391) ([@ianthomas23](https://github.com/ianthomas23))
+- Add a pager for JavaScript and External commands [#390](https://github.com/jupyterlite/cockle/pull/390) ([@ianthomas23](https://github.com/ianthomas23))
+- Support SIGWINCH posix signal [#388](https://github.com/jupyterlite/cockle/pull/388) ([@ianthomas23](https://github.com/ianthomas23))
+- Don't set `LINES` and `COLUMNS` env vars [#387](https://github.com/jupyterlite/cockle/pull/387) ([@ianthomas23](https://github.com/ianthomas23))
+
+### Bugs fixed
+
+- Ensure command state change signal emitted if command throws [#413](https://github.com/jupyterlite/cockle/pull/413) ([@ianthomas23](https://github.com/ianthomas23))
+- Report correct error message if exception thrown in js or external command [#412](https://github.com/jupyterlite/cockle/pull/412) ([@ianthomas23](https://github.com/ianthomas23))
+- Poll with zero timeout should still check frontend for input [#410](https://github.com/jupyterlite/cockle/pull/410) ([@ianthomas23](https://github.com/ianthomas23))
+- Send comlink worker output on the worker's own message channel [#398](https://github.com/jupyterlite/cockle/pull/398) ([@ianthomas23](https://github.com/ianthomas23))
+- Fix bug piping large amounts of data to `less` [#393](https://github.com/jupyterlite/cockle/pull/393) ([@ianthomas23](https://github.com/ianthomas23))
+
+### Maintenance and upkeep improvements
+
+- Update build, test and demo dependencies [#416](https://github.com/jupyterlite/cockle/pull/416) ([@ianthomas23](https://github.com/ianthomas23))
+- Remove circular dependency build warnings [#409](https://github.com/jupyterlite/cockle/pull/409) ([@ianthomas23](https://github.com/ianthomas23))
+- Build JS commands during package build to avoid checking in compiled commands [#408](https://github.com/jupyterlite/cockle/pull/408) ([@ianthomas23](https://github.com/ianthomas23))
+- Test on firefox and webkit as well as chromium [#399](https://github.com/jupyterlite/cockle/pull/399) ([@ianthomas23](https://github.com/ianthomas23))
+- Update visual test snapshots from a PR comment [#396](https://github.com/jupyterlite/cockle/pull/396) ([@ianthomas23](https://github.com/ianthomas23))
+- Improve gathering of coverage data [#392](https://github.com/jupyterlite/cockle/pull/392) ([@ianthomas23](https://github.com/ianthomas23))
+- Move `util-js`, `util-wasm` and external commands to their own directory [#389](https://github.com/jupyterlite/cockle/pull/389) ([@ianthomas23](https://github.com/ianthomas23))
+
+### Contributors to this release
+
+The following people contributed discussions, new ideas, code and documentation contributions, and review.
+See [our definition of contributors](https://github-activity.readthedocs.io/en/latest/use/#how-does-this-tool-define-contributions-in-the-reports).
+
+([GitHub contributors page for this release](https://github.com/jupyterlite/cockle/graphs/contributors?from=2026-11-19&to=2026-12-10&type=c))
+
+@Alex-PLACET ([activity](https://github.com/search?q=repo%3Ajupyterlite%2Fcockle+involves%3AAlex-PLACET+updated%3A2026-11-19..2026-12-10&type=Issues)) | @ianthomas23 ([activity](https://github.com/search?q=repo%3Ajupyterlite%2Fcockle+involves%3Aianthomas23+updated%3A2026-11-19..2026-12-10&type=Issues))
+
+<!-- <END NEW CHANGELOG ENTRY> -->
+
 ## 1.9.1
 
 Cockle 1.9.1 is a bug fix release to address missing files in the 1.9.0 release.
@@ -20,8 +74,6 @@ See [our definition of contributors](https://github-activity.readthedocs.io/en/l
 ([GitHub contributors page for this release](https://github.com/jupyterlite/cockle/graphs/contributors?from=2026-11-19&to=2026-11-19&type=c))
 
 @ianthomas23 ([activity](https://github.com/search?q=repo%3Ajupyterlite%2Fcockle+involves%3Aianthomas23+updated%3A2026-11-19..2026-11-19&type=Issues))
-
-<!-- <END NEW CHANGELOG ENTRY> -->
 
 ## 1.9.0
 
