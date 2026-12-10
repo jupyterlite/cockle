@@ -89,6 +89,20 @@ describe('Environment.getPrompt', () => {
     expect(env.getPrompt(1)).toEqual(ansi.styleGreen + '/drive> ' + ansi.styleReset);
   });
 
+  test('should not color PS1 if it is empty', () => {
+    const env = getEnvironment(true);
+    env.set('PS1', '');
+    expect(env.color).toBeTruthy();
+    expect(env.getPrompt(1)).toEqual('');
+  });
+
+  test('should not color PS1 if there is nothing before the $', () => {
+    const env = getEnvironment(true);
+    env.set('PS1', '$ ');
+    expect(env.color).toBeTruthy();
+    expect(env.getPrompt(1)).toEqual('$ ');
+  });
+
   test('should use a default PS1 if it is not set', () => {
     const env = getEnvironment(false);
     env.delete('PS1');
