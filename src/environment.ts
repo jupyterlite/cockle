@@ -73,14 +73,17 @@ export class Environment extends Map<string, string> {
     switch (index) {
       case 1: {
         const prompt = expandPrompt(this.get('PS1') ?? '$ ', this);
-        if (!this.color) {
+        if (!this.color || prompt.length === 0) {
           return prompt;
         }
         // Temporary: PS1 is colored here rather than within PS1 itself, up to the last '$' if
         // there is one.
-        const darkMode = this.get('COCKLE_DARK_MODE') === '1';
         const dollarIndex = prompt.lastIndexOf('$');
         const end = dollarIndex < 0 ? prompt.length : dollarIndex;
+        if (end === 0) {
+          return prompt;
+        }
+        const darkMode = this.get('COCKLE_DARK_MODE') === '1';
         return (
           (darkMode ? ansi.styleBoldGreen : ansi.styleGreen) +
           prompt.slice(0, end) +
