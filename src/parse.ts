@@ -1,7 +1,13 @@
 import type { Aliases } from './aliases';
 import { GeneralError } from './error_exit_code';
 import type { Token } from './tokenize';
-import { hasOpenQuote, isHeredocToken, isRedirectToken, tokenize } from './tokenize';
+import {
+  hasOpenQuote,
+  hasOpenSubstitution,
+  isHeredocToken,
+  isRedirectToken,
+  tokenize
+} from './tokenize';
 
 /** Operator joining two commands in a list. */
 export type Separator = '&&' | '||';
@@ -164,11 +170,11 @@ function _createCommandNode(tokens: Token[]): CommandNode {
 
 /**
  * Whether a command is complete (it can be run). Incomplete commands require further input
- * lines: they end with a backslash or a pipe, contain an unterminated quote, or are waiting for
- * the end of a here document.
+ * lines: they end with a backslash or a pipe, contain an unterminated quote or command
+ * substitution, or are waiting for the end of a here document.
  */
 export function isCommandComplete(source: string, aliases?: Aliases): boolean {
-  if (hasOpenQuote(source)) {
+  if (hasOpenQuote(source) || hasOpenSubstitution(source)) {
     return false;
   }
 
