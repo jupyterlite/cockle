@@ -142,6 +142,17 @@ export async function startCoverage(context: BrowserContext, page: Page): Promis
     }
   });
 
+  // A target that has detached will never reply, so fail its outstanding requests.
+  cdp.on('Target.detachedFromTarget', event => {
+    const prefix = `${event.sessionId}:`;
+    for (const [key, resolve] of pending) {
+      if (key.startsWith(prefix)) {
+        pending.delete(key);
+        resolve({ error: { message: 'target detached' } });
+      }
+    }
+  });
+
   const send = async (sessionId: string, method: string, params: object = {}): Promise<unknown> => {
     const id = nextId++;
     const { promise, resolve } = Promise.withResolvers<unknown>();
@@ -197,17 +208,14 @@ export async function startCoverage(context: BrowserContext, page: Page): Promis
     }
   };
 
-  // Worker.terminate() discards the worker's coverage, so block it on a dialog whilst the
-  // coverage collected so far is taken.
-  page.on('dialog', async dialog => {
-    await takeWorkers();
-    await dialog.dismiss();
-  });
+  // Worker.terminate() discards the worker's coverage, so delay it until the coverage collected so
+  // far is taken. The main thread must not be blocked whilst waiting, as a worker making a
+  // synchronous call to the main thread cannot reply to the coverage request until that returns.
+  await page.exposeFunction('cockleTakeWorkerCoverage', takeWorkers);
   await page.evaluate(() => {
     const terminate = Worker.prototype.terminate;
     Worker.prototype.terminate = function () {
-      alert();
-      terminate.call(this);
+      (globalThis as any).cockleTakeWorkerCoverage().then(() => terminate.call(this));
     };
   });
 
