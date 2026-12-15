@@ -1,6 +1,6 @@
-import type { CommandType } from './command_type';
-import type { IRunContext, ITabCompleteContext } from '../context';
-import type { ITabCompleteResult } from '../tab_complete';
+import type { IRunContext, ITabCompleteContext } from '../../context';
+import type { ITabCompleteResult } from '../../tab_complete';
+import type { CommandType } from '../command_type';
 
 /**
  * Runs a single named command in a particular runtime context.

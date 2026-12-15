@@ -1,4 +1,4 @@
-import type { IExternalCommand, IShell } from '@jupyterlite/cockle';
+import type { IExternalCommand, IJavaScriptCommand, IShell } from '@jupyterlite/cockle';
 import { Shell, ShellManager } from '@jupyterlite/cockle';
 import { MockTerminalOutput } from './output_setup';
 
@@ -15,6 +15,7 @@ export interface IOptions {
   aliases?: Record<string, string>;
   environment?: Record<string, string | undefined>;
   externalCommands?: IExternalCommand.IOptions[];
+  javaScriptCommands?: IJavaScriptCommand.IOptions[];
   initialDirectories?: string[];
   initialFiles?: IShell.IFiles;
   noShellManager?: boolean;
@@ -74,6 +75,7 @@ async function _shellSetupCommon(options: IOptions, level: number): Promise<IShe
     user,
     environment,
     externalCommands,
+    javaScriptCommands,
     noShellManager,
     shellId,
     stdinOption,
@@ -100,6 +102,7 @@ async function _shellSetupCommon(options: IOptions, level: number): Promise<IShe
     aliases,
     environment,
     externalCommands,
+    javaScriptCommands,
     shellId,
     shellManager,
     initialDirectories,

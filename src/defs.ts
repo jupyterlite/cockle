@@ -2,7 +2,47 @@ import type { IObservableDisposable } from '@lumino/disposable';
 import type { ISignal } from '@lumino/signaling';
 import type { IHandleStdin, IStdinReply, IStdinRequest } from './buffered_io';
 import type { IOutputCallback, IQueryParamsCallback, ISize } from './callback';
-import type { IExternalCommand } from './external_command';
+import type { IExternalRunContext, IExternalTabCompleteContext } from './context';
+import type { ITabCompleteResult } from './tab_complete';
+
+/**
+ * Run an external command from the Shell.
+ */
+export interface IExternalCommand {
+  (context: IExternalRunContext): Promise<number>;
+}
+
+/**
+ * Tab complete an external command from the Shell.
+ */
+export interface IExternalTabComplete {
+  (context: IExternalTabCompleteContext): Promise<IExternalTabCompleteResult>;
+}
+
+export interface IExternalTabCompleteResult extends ITabCompleteResult {}
+
+export namespace IExternalCommand {
+  export interface IOptions {
+    name: string;
+    command: IExternalCommand;
+    tabComplete?: IExternalTabComplete;
+  }
+}
+
+export namespace IJavaScriptCommand {
+  export interface IOptions {
+    /**
+     * Name of the command.
+     */
+    name: string;
+
+    /**
+     * Absolute URL of the JavaScript command module, in the same format as the JavaScript
+     * modules of a cockle-config package. It is loaded in the web worker when first run.
+     */
+    url: string;
+  }
+}
 
 export interface IShell extends IObservableDisposable {
   /**
@@ -136,6 +176,11 @@ export namespace IShell {
      * External commands to register in shell at startup.
      */
     externalCommands?: IExternalCommand.IOptions[];
+
+    /**
+     * JavaScript commands to register in shell at startup, that run in the web worker.
+     */
+    javaScriptCommands?: IJavaScriptCommand.IOptions[];
 
     /**
      * Initial directories to create in file system, used for testing purposes.

@@ -12,11 +12,10 @@ import type { IExternalCommandResult, IWorkerOutputOptions } from './callback_in
 import type { ICoincidentShellWorker } from './coincident_shell_worker';
 import type { IComlinkShellWorker } from './comlink_shell_worker';
 import type { IExternalRunContext } from './context';
-import type { IShell } from './defs';
+import type { IExternalCommand, IExternalTabCompleteResult, IShell } from './defs';
 import type { IShellWorker, WorkerType } from './defs_internal';
 import { DownloadTracker } from './download_tracker';
 import { ExitCode } from './exit_code';
-import type { IExternalCommand, IExternalTabCompleteResult } from './external_command';
 import { ExternalEnvironment } from './external_environment';
 import { ExternalTermios } from './external_termios';
 import { ExternalInput, ExternalOutput } from './io';
@@ -171,7 +170,7 @@ export abstract class BaseShell implements IShell {
     });
 
     const { baseUrl, browsingContextId, color, cwd, mountpoint, user, wasmBaseUrl } = options;
-    const { aliases, environment, initialDirectories, initialFiles } = options;
+    const { aliases, environment, initialDirectories, initialFiles, javaScriptCommands } = options;
     const { workerType } = this;
 
     return {
@@ -186,6 +185,7 @@ export abstract class BaseShell implements IShell {
       aliases: aliases ?? {},
       environment: environment ?? {},
       externalCommandConfigs: externalCommandConfigs ?? [],
+      javaScriptCommands: javaScriptCommands ?? [],
       workerType,
       sharedArrayBuffer,
       supportsServiceWorker,

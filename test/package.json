@@ -9,8 +9,9 @@
     "private": true,
     "scripts": {
         "build": "rspack build",
-        "postbuild": "npm run postbuild:copy-assets && npm run postbuild:prepare-wasm",
+        "postbuild": "npm run postbuild:copy-assets && npm run postbuild:copy-mamba-js && npm run postbuild:prepare-wasm",
         "postbuild:copy-assets": "copyfiles -u 1 assets/* dist/",
+        "postbuild:copy-mamba-js": "copyfiles -f ../sample-commands/mamba-js/lib/mamba-js.js dist/",
         "postbuild:prepare-wasm": "node node_modules/@jupyterlite/cockle/lib/tools/prepare_wasm.js --copy dist/",
         "serve": "concurrently 'npm run serve:cockle' 'npm run serve:cors-proxy'",
         "serve:cockle": "concurrently 'npm run serve:simple' 'npm run serve:cross-origin'",

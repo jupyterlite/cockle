@@ -1,8 +1,8 @@
 import { CommandModule } from './command_module';
-import type { CommandModuleLoader } from './command_module_loader';
-import type { IJavaScriptModule } from '../types/javascript_module';
-import type { IWebAssemblyModule } from '../types/wasm_module';
-import { joinURL } from '../utils';
+import type { IJavaScriptModule } from '../../types/javascript_module';
+import type { IWebAssemblyModule } from '../../types/wasm_module';
+import { joinURL } from '../../utils';
+import type { CommandModuleLoader } from '../command_module_loader';
 
 /**
  * A command module of a CommandPackage, that is loaded from a URL and then cached.

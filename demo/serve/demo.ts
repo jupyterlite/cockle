@@ -92,6 +92,7 @@ export class Demo {
         { name: 'external-tab', command: externalRun, tabComplete: externalTabComplete },
         { name: 'external-tui', command: externalTuiCommand }
       ],
+      javaScriptCommands: [{ name: 'mamba-js', url: new URL('mamba-js.js', baseUrl).href }],
       initialDirectories: ['dir'],
       initialFiles: {
         'file.txt': 'This is the contents of the file',

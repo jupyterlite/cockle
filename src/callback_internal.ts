@@ -1,6 +1,5 @@
 import type { IQueryParamsCallback } from './callback';
-import type { IShell } from './defs';
-import type { IExternalTabCompleteResult } from './external_command';
+import type { IExternalTabCompleteResult, IShell } from './defs';
 import type { Termios } from './termios';
 
 /**

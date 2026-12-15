@@ -1,9 +1,9 @@
 import type { ICommandRunner } from './command_runner';
-import { CommandType } from './command_type';
-import type { ExternalCommandModule } from './external_command_module';
-import type { IRunContext, ITabCompleteContext } from '../context';
-import { FindCommandError, RunCommandError } from '../error_exit_code';
-import type { ITabCompleteResult } from '../tab_complete';
+import type { IRunContext, ITabCompleteContext } from '../../context';
+import { FindCommandError, RunCommandError } from '../../error_exit_code';
+import type { ITabCompleteResult } from '../../tab_complete';
+import { CommandType } from '../command_type';
+import type { ExternalCommandModule } from '../module';
 
 export class ExternalCommandRunner implements ICommandRunner {
   constructor(readonly module: ExternalCommandModule) {}

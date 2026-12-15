@@ -20,6 +20,8 @@ Commands of the following types are supported:
    a `.js` file and no `.wasm` file. There is an example of creating a JavaScript command from
    TypeScript source code for use in the Jupyterlite terminal in the
    [terminal-javascript-command](https://github.com/ianthomas23/terminal-javascript-command) repo.
+   A JavaScript command can also be registered by name and URL when a `cockle` `Shell` is
+   constructed, using the `javaScriptCommands` option.
 4. External commands which are TypeScript commands that run in the main browser UI thread rather
    than the WebWorker that the `cockle` shell runs in. These are registered when a `cockle` `Shell`
    is constructed. There is an example of an external command which is packaged as a JupyterLite

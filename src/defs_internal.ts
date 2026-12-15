@@ -14,7 +14,7 @@ import type {
   IWorkerOutputCallback
 } from './callback_internal';
 import type { IStdinContext } from './context';
-import type { IShell } from './defs';
+import type { IJavaScriptCommand, IShell } from './defs';
 import type { Termios } from './termios';
 
 /**
@@ -38,6 +38,7 @@ interface IOptionsCommon {
   aliases: Record<string, string>;
   environment: Record<string, string | undefined>;
   externalCommandConfigs: IExternalCommandConfig[];
+  javaScriptCommands: IJavaScriptCommand.IOptions[];
   workerType: WorkerType;
 
   // Initial directories and files to create, for testing purposes.

@@ -14,5 +14,6 @@ commands are compiled by the `test` and `demo` builds and the `mamba-js` and `ut
 are built automatically by the top-level build, so none of these have checked-in outputs. The
 `util-wasm` commands need `emscripten` to build so their outputs are checked in.
 
-The JavaScript and WebAssembly commands are loaded using `local_directory` entries in
-`test/cockle-config-in.json` and `demo/cockle-config-in.json`.
+The `util-js` and `util-wasm` commands are loaded using `local_directory` entries in
+`test/cockle-config-in.json` and `demo/cockle-config-in.json`. The `mamba-js` command is registered
+using the `javaScriptCommands` shell option.
