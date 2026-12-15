@@ -10,9 +10,12 @@ cmdName.forEach(cmdName => {
           const { externalCommands, shellSetupEmpty } = globalThis.cockle;
           const { shell, output } = await shellSetupEmpty({ externalCommands });
           await shell.inputLine(`cockle-config command ${cmdName}`);
-          return output.text;
+          const out0 = output.textAndClear();
+          await shell.inputLine(`cockle-config module ${cmdName}`);
+          return [out0, output.text];
         }, cmdName);
-        expect(output).toMatch(`│ ${cmdName} │ <external>`);
+        expect(output[0]).toMatch(`│ ${cmdName} │ ${cmdName} │ <external> │ n/a    │`);
+        expect(output[1]).toMatch(`│ ${cmdName} │ <external> │ n/a    │`);
       });
     });
 

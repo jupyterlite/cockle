@@ -168,7 +168,7 @@ describeCoiAndNonCoi('cockle-config command', () => {
       const output = await shellLineSimple(page, `cockle-config command ${option} history`);
       expect(output).not.toMatch(/│/);
       expect(output).toMatch(/\r\ncommand\s+module\s+package\s+cached\s*\r\n/);
-      expect(output).toMatch(/\r\nhistory\s+<builtin>\s*\r\n/);
+      expect(output).toMatch(/\r\nhistory\s+<builtin>\s+n\/a\s*\r\n/);
     });
   });
 
