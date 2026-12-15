@@ -2,7 +2,7 @@ import type { CommandModule } from './command_module';
 import type { CommandPackage } from './command_package';
 import type { ICommandRunner } from './command_runner';
 import { CommandType } from './command_type';
-import { ExternalCommandRunner } from './external_command_runner';
+import { ExternalCommandModule } from './external_command_module';
 import * as AllBuiltinCommands from '../builtin';
 import type {
   ICallExternalCommand,
@@ -20,10 +20,11 @@ export class CommandRegistry {
   }
 
   /**
-   * Return sequence of all modules ordered by module name.
+   * Return sequence of all modules ordered by module name, including those that are not in a
+   * package.
    */
   allModules(): CommandModule[] {
-    const modules: CommandModule[] = [];
+    const modules: CommandModule[] = [...this._nonPackageModules];
     for (const pkg of this.commandPackageMap.values()) {
       modules.push(...pkg.modules);
     }
@@ -88,14 +89,19 @@ export class CommandRegistry {
   registerExternalCommand(name: string, hasTabComplete: boolean): void {
     // Overwrite if name already registered.
     if (this._validName(name)) {
-      this._map.set(
+      const index = this._nonPackageModules.findIndex(existing => existing.name === name);
+      if (index >= 0) {
+        console.warn(`External command ${name} is already registered and will be replaced`);
+        this._nonPackageModules.splice(index, 1);
+      }
+
+      const module = new ExternalCommandModule(
         name,
-        new ExternalCommandRunner(
-          name,
-          this.callExternalCommand,
-          hasTabComplete ? this.callExternalTabComplete : undefined
-        )
+        this.callExternalCommand,
+        hasTabComplete ? this.callExternalTabComplete : undefined
       );
+      this._nonPackageModules.push(module);
+      this._map.set(name, module.runner);
     }
   }
 
@@ -127,6 +133,9 @@ export class CommandRegistry {
 
   // Map of command name to runner.
   private _map: Map<string, ICommandRunner> = new Map();
+
+  // CommandModules that are not in a CommandPackage.
+  private _nonPackageModules: CommandModule[] = [];
 
   // CommandPackages indexed by package name.
   commandPackageMap: Map<string, CommandPackage> = new Map();

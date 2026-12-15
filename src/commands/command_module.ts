@@ -1,4 +1,4 @@
-import type { DynamicallyLoadedCommandRunner } from './dynamically_loaded_command_runner';
+import type { ICommandRunner } from './command_runner';
 import { JavascriptCommandRunner } from './javascript_command_runner';
 import { WasmCommandRunner } from './wasm_command_runner';
 import type { IJavaScriptModule } from '../types/javascript_module';
@@ -46,12 +46,19 @@ export abstract class CommandModule {
    */
   release(): void {}
 
-  get runner(): DynamicallyLoadedCommandRunner {
+  get runner(): ICommandRunner {
     if (this._runner === undefined) {
-      this._runner = this.wasm ? new WasmCommandRunner(this) : new JavascriptCommandRunner(this);
+      this._runner = this.createRunner();
     }
     return this._runner;
   }
 
-  private _runner?: DynamicallyLoadedCommandRunner;
+  /**
+   * Create the runner for this module, called once when the runner is first needed.
+   */
+  protected createRunner(): ICommandRunner {
+    return this.wasm ? new WasmCommandRunner(this) : new JavascriptCommandRunner(this);
+  }
+
+  private _runner?: ICommandRunner;
 }

@@ -153,6 +153,22 @@ export class CockleConfigCommand extends BuiltinCommand {
     return ExitCode.SUCCESS;
   }
 
+  /**
+   * Return the text of the cached column. Builtin and external commands are not loaded from
+   * modules that can be cached.
+   */
+  private _cached(
+    context: IRunContext,
+    commandType: CommandType,
+    packageName: string,
+    moduleName: string
+  ): string {
+    if ((commandType & (CommandType.Builtin | CommandType.External)) > 0) {
+      return 'n/a';
+    }
+    return context.commandModuleCache.has(packageName, moduleName) ? 'yes' : '';
+  }
+
   private _writeCommandConfig(
     context: IRunContext,
     simple: boolean,
@@ -173,14 +189,20 @@ export class CockleConfigCommand extends BuiltinCommand {
 
     const options = { colorByColumn, sortByColumn: [0] };
     const table = simple ? new Table(options) : new BorderTable(options);
-    table.addHeaderRow(['command', 'module']);
+    table.addHeaderRow(['command', 'module', 'package', 'cached']);
     for (const name of commandNames) {
       const runner = commandRegistry.get(name);
       if (runner === null) {
         // Should never happen.
         throw new GeneralError(`Unknown command '${name}'`);
       }
-      table.addRow([name, runner.moduleName]);
+      const { commandType, moduleName, packageName } = runner;
+      table.addRow([
+        name,
+        moduleName,
+        packageName,
+        this._cached(context, commandType, packageName, moduleName)
+      ]);
     }
     table.write(stdout);
   }
@@ -191,7 +213,7 @@ export class CockleConfigCommand extends BuiltinCommand {
     colorByColumn: Map<number, string> | undefined,
     names: string[]
   ) {
-    const { commandRegistry, commandModuleCache, stdout } = context;
+    const { commandRegistry, stdout } = context;
 
     let modules = commandRegistry.allModules();
     const moduleNames = modules.map(module => module.name);
@@ -206,11 +228,11 @@ export class CockleConfigCommand extends BuiltinCommand {
     const options = { colorByColumn, sortByColumn: [0, 1] };
     const table = simple ? new Table(options) : new BorderTable(options);
     table.addHeaderRow(['module', 'package', 'cached']);
-    for (const module of modules) {
+    for (const { name, packageName, runner } of modules) {
       table.addRow([
-        module.name,
-        module.packageName,
-        commandModuleCache.has(module.packageName, module.name) ? 'yes' : ''
+        name,
+        packageName,
+        this._cached(context, runner.commandType, packageName, name)
       ]);
     }
     table.write(stdout);

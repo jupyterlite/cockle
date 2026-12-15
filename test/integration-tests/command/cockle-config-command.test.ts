@@ -92,7 +92,7 @@ describeCoiAndNonCoi('cockle-config command', () => {
     const output = await shellLineSimple(page, 'cockle-config command history');
     const lines = output.split('\r\n');
     expect(lines.length).toBe(7);
-    expect(lines[2]).toEqual('│ command │ module    │');
+    expect(lines[2]).toEqual('│ command │ module    │ package │ cached │');
     expect(lines[4]).toMatch('│ history │ <builtin> │');
 
     const output1 = await shellLineSimple(page, 'cockle-config command c987');
@@ -167,8 +167,8 @@ describeCoiAndNonCoi('cockle-config command', () => {
     test(`should run command subcommand with simple output using ${option}`, async ({ page }) => {
       const output = await shellLineSimple(page, `cockle-config command ${option} history`);
       expect(output).not.toMatch(/│/);
-      expect(output).toMatch(/\r\ncommand\s+module\s*\r\n/);
-      expect(output).toMatch(/\r\nhistory\s+<builtin>\s*\r\n/);
+      expect(output).toMatch(/\r\ncommand\s+module\s+package\s+cached\s*\r\n/);
+      expect(output).toMatch(/\r\nhistory\s+<builtin>\s+n\/a\s*\r\n/);
     });
   });
 
