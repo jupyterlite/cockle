@@ -1,7 +1,7 @@
 import { CommandModule } from './command_module';
-import type { ICommandRunner } from './command_runner';
-import { ExternalCommandRunner } from './external_command_runner';
-import type { ICallExternalCommand, ICallExternalTabComplete } from '../callback_internal';
+import type { ICallExternalCommand, ICallExternalTabComplete } from '../../callback_internal';
+import type { ICommandRunner } from '../runner';
+import { ExternalCommandRunner } from '../runner';
 
 /**
  * A command module for a single external command, which runs in the main UI thread so there is

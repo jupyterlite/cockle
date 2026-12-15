@@ -1,8 +1,8 @@
 import { CommandModule } from './command_module';
-import { CommandModuleLoader } from './command_module_loader';
-import type { IFileSystem } from '../file_system';
-import type { IJavaScriptModule } from '../types/javascript_module';
-import type { IWebAssemblyModule } from '../types/wasm_module';
+import type { IFileSystem } from '../../file_system';
+import type { IJavaScriptModule } from '../../types/javascript_module';
+import type { IWebAssemblyModule } from '../../types/wasm_module';
+import { CommandModuleLoader } from '../command_module_loader';
 
 /**
  * A command module that is a `.js` file in the file system rather than in a CommandPackage. It is a

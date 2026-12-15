@@ -1,21 +1,12 @@
-import type { CommandModule } from './command_module';
 import type { CommandPackage } from './command_package';
-import type { ICommandRunner } from './command_runner';
 import { CommandType } from './command_type';
-import { ExternalCommandModule } from './external_command_module';
+import type { CommandModule } from './module';
+import type { ICommandRunner } from './runner';
 import * as AllBuiltinCommands from '../builtin';
-import type {
-  ICallExternalCommand,
-  ICallExternalTabComplete,
-  ICommandStateChangedCallback
-} from '../callback_internal';
+import type { ICommandStateChangedCallback } from '../callback_internal';
 
 export class CommandRegistry {
-  constructor(
-    readonly commandStateChangedCallback: ICommandStateChangedCallback,
-    readonly callExternalCommand: ICallExternalCommand,
-    readonly callExternalTabComplete: ICallExternalTabComplete
-  ) {
+  constructor(readonly commandStateChangedCallback: ICommandStateChangedCallback) {
     this.registerBuiltinCommands(AllBuiltinCommands);
   }
 
@@ -78,6 +69,22 @@ export class CommandRegistry {
     }
   }
 
+  /**
+   * Register a command module that is not in a CommandPackage, replacing any such module of the
+   * same name. These correspond to IShell.IOptions.externalCommands and javaScriptCommands.
+   */
+  registerCommandModule(module: CommandModule) {
+    if (!this._validName(module.name)) {
+      return;
+    }
+    const index = this._nonPackageModules.findIndex(existing => existing.name === module.name);
+    if (index >= 0) {
+      this._nonPackageModules.splice(index, 1);
+    }
+    this._nonPackageModules.push(module);
+    this._register(module.runner);
+  }
+
   registerCommandPackage(commandPackage: CommandPackage) {
     // Check for duplicates?????
     this.commandPackageMap.set(commandPackage.name, commandPackage);
@@ -86,32 +93,15 @@ export class CommandRegistry {
     }
   }
 
-  registerExternalCommand(name: string, hasTabComplete: boolean): void {
-    // Overwrite if name already registered.
-    if (this._validName(name)) {
-      const index = this._nonPackageModules.findIndex(existing => existing.name === name);
-      if (index >= 0) {
-        console.warn(`External command ${name} is already registered and will be replaced`);
-        this._nonPackageModules.splice(index, 1);
-      }
-
-      const module = new ExternalCommandModule(
-        name,
-        this.callExternalCommand,
-        hasTabComplete ? this.callExternalTabComplete : undefined
-      );
-      this._nonPackageModules.push(module);
-      this._map.set(name, module.runner);
-    }
-  }
-
   /**
    * Register a command runner under all of its names.
    */
   private _register(commandRunner: ICommandRunner) {
-    // Should probably check not overwriting any command names
     for (const name of commandRunner.names()) {
       if (this._validName(name)) {
+        if (this._map.has(name)) {
+          console.warn(`Command ${name} is already registered and will be replaced`);
+        }
         this._map.set(name, commandRunner);
       }
     }

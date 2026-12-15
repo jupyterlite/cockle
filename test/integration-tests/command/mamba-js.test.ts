@@ -6,9 +6,54 @@ test.describe('mamba-js command', () => {
   // server and use just a single test for everything rather than many small tests.
   test.use({ baseURL: 'http://localhost:8000', supportsSAB: false });
 
+  test('should register', async ({ page }) => {
+    const output = await page.evaluate(async () => {
+      const { javaScriptCommands, shellSetupEmpty } = globalThis.cockle;
+      const { shell, output } = await shellSetupEmpty({ javaScriptCommands });
+      await shell.inputLine('cockle-config command mamba-js');
+      const out0 = output.textAndClear();
+      await shell.inputLine('cockle-config module mamba-js');
+      return [out0, output.text];
+    });
+    expect(output[0]).toMatch('│ mamba-js │ mamba-js │ <javascript> │');
+    expect(output[1]).toMatch('│ mamba-js │ <javascript> │');
+  });
+
+  test('should be cached after it is first run', async ({ page }) => {
+    const output = await page.evaluate(async () => {
+      const { javaScriptCommands, shellSetupEmpty } = globalThis.cockle;
+      const { shell, output } = await shellSetupEmpty({ javaScriptCommands });
+      await shell.inputLine('cockle-config module mamba-js');
+      const out0 = output.textAndClear();
+      await shell.inputLine('mamba-js --version');
+      output.textAndClear();
+      await shell.inputLine('cockle-config module mamba-js');
+      return [out0, output.text];
+    });
+    expect(output[0]).toMatch('│ mamba-js │ <javascript> │        │');
+    expect(output[1]).toMatch('│ mamba-js │ <javascript> │ yes    │');
+  });
+
+  test('should report error if cannot load from url', async ({ page }) => {
+    const [output, exitCode] = await page.evaluate(async () => {
+      const { javaScriptCommands, shellSetupEmpty } = globalThis.cockle;
+      const { name, url } = javaScriptCommands[0];
+      const { shell, output } = await shellSetupEmpty({
+        javaScriptCommands: [{ name, url: url.replace('mamba-js.js', 'missing.js') }]
+      });
+      await shell.inputLine('mamba-js --version');
+      const ret: [string, number] = [output.text, await shell.exitCode()];
+      return ret;
+    });
+    expect(output).toMatch("'mamba-js': cannot load command");
+    expect(output).not.toMatch('NetworkError');
+    expect(exitCode).toBe(127);
+  });
+
   test('should install, use and remove command package', async ({ page }) => {
     const ret = await page.evaluate(async () => {
-      const { shell, output } = await globalThis.cockle.shellSetupEmpty();
+      const { javaScriptCommands, shellSetupEmpty } = globalThis.cockle;
+      const { shell, output } = await shellSetupEmpty({ javaScriptCommands });
       const lines = [
         'mamba-js --version',
         'mamba-js install gzip',
@@ -62,7 +107,8 @@ test.describe('mamba-js command', () => {
 
   test('should install and remove python packages and top-level directory', async ({ page }) => {
     const ret = await page.evaluate(async () => {
-      const { shell, output } = await globalThis.cockle.shellSetupEmpty();
+      const { javaScriptCommands, shellSetupEmpty } = globalThis.cockle;
+      const { shell, output } = await shellSetupEmpty({ javaScriptCommands });
       const lines = [
         'ls /',
         'stat -c %a /lib',

@@ -9,7 +9,12 @@ import { ansi } from '../ansi';
 import type { IPosixSignal, IWorkerIO } from '../buffered_io';
 import type { ISize } from '../callback';
 import type { IExternalCommandResult } from '../callback_internal';
-import { CommandModuleLoader, CommandRegistry } from '../commands';
+import {
+  CommandModuleLoader,
+  CommandRegistry,
+  ExternalCommandModule,
+  JavaScriptCommandModule
+} from '../commands';
 import type { IRunContext } from '../context';
 import type { IShellImpl } from '../defs_internal';
 import { Environment } from '../environment';
@@ -44,6 +49,7 @@ export class ShellImpl implements IShellImpl {
     };
 
     const { shellId, stdinContext, termios, workerIO, workerType } = options;
+    const commandRegistry = new CommandRegistry(options.commandStateChangedCallback);
 
     // Content within which commands are run.
     this._runContext = {
@@ -52,11 +58,7 @@ export class ShellImpl implements IShellImpl {
       args: [],
       fileSystem: this._fileSystem,
       aliases: new Aliases(),
-      commandRegistry: new CommandRegistry(
-        options.commandStateChangedCallback,
-        this.callExternalCommand.bind(this),
-        options.callExternalTabComplete
-      ),
+      commandRegistry,
       environment: Environment.createDefault(
         options.color,
         options.shellId,
@@ -79,8 +81,22 @@ export class ShellImpl implements IShellImpl {
     };
 
     // External commands.
-    options.externalCommandConfigs.forEach(config =>
-      this._runContext.commandRegistry.registerExternalCommand(config.name, config.hasTabComplete)
+    const callExternalCommand = this.callExternalCommand.bind(this);
+    options.externalCommandConfigs.forEach(({ name, hasTabComplete }) =>
+      commandRegistry.registerCommandModule(
+        new ExternalCommandModule(
+          name,
+          callExternalCommand,
+          hasTabComplete ? options.callExternalTabComplete : undefined
+        )
+      )
+    );
+
+    // JavaScript commands.
+    options.javaScriptCommands.forEach(({ name, url }) =>
+      commandRegistry.registerCommandModule(
+        new JavaScriptCommandModule(this._commandModuleLoader, name, url)
+      )
     );
 
     this._stderr = new TerminalOutput(

@@ -17,15 +17,17 @@ export class CommandModuleLoader {
   ) {}
 
   /**
-   * Load the specified JavaScript command module.
+   * Load the specified JavaScript command module, from the specified URL if there is one otherwise
+   * from a URL determined from the package and module names.
    * If loading fails return undefined, and caller is responsible for reporting this to the user if
    * appropriate.
    */
   public async getJavaScriptModule(
     packageName: string,
-    moduleName: string
+    moduleName: string,
+    url?: string
   ): Promise<IJavaScriptModule | undefined> {
-    const module = await this._getModule(packageName, moduleName, false);
+    const module = await this._getModule(packageName, moduleName, false, url);
     return module !== undefined ? (module as IJavaScriptModule) : undefined;
   }
 
@@ -53,19 +55,29 @@ export class CommandModuleLoader {
     return (self as any).Module;
   }
 
-  private async _getModule(packageName: string, moduleName: string, wasm: boolean): Promise<any> {
+  private async _getModule(
+    packageName: string,
+    moduleName: string,
+    wasm: boolean,
+    url?: string
+  ): Promise<any> {
     let module = this.cache.get(packageName, moduleName);
     if (module === undefined) {
-      // Maybe should use @jupyterlab/coreutils.URLExt to combine URL components.
-      const filename = this.cache.key(packageName, moduleName) + '.js';
-      const queryParams = await this.wasmUrlQueryParamsCallback(filename);
-      const url = joinURL(this.wasmBaseUrl, filename + queryParams);
+      if (url === undefined) {
+        // Maybe should use @jupyterlab/coreutils.URLExt to combine URL components.
+        const filename = this.cache.key(packageName, moduleName) + '.js';
+        const queryParams = await this.wasmUrlQueryParamsCallback(filename);
+        url = joinURL(this.wasmBaseUrl, filename + queryParams);
+      }
 
       console.log(`Cockle loading ${wasm ? 'WebAssembly' : 'JavaScript'} module from ${url}`);
 
       this.downloadModuleCallback(packageName, moduleName, true);
       try {
         module = CommandModuleLoader.importModule(url);
+      } catch (error) {
+        // Module remains undefined, caller reports this to the user.
+        console.warn(`Cockle failed to load module from ${url}: ${error}`);
       } finally {
         this.downloadModuleCallback(packageName, moduleName, false);
       }

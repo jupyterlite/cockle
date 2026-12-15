@@ -20,10 +20,15 @@ async function setup() {
     { name: 'external-tui', command: externalTuiCommand }
   ];
 
+  const javaScriptCommands = [
+    { name: 'mamba-js', url: new URL('mamba-js.js', location.href).href }
+  ];
+
   const cockle = {
     Termios,
     delay,
     externalCommands,
+    javaScriptCommands,
     keys,
     shellManager,
     shellSetupComplex,

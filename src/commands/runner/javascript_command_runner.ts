@@ -1,20 +1,20 @@
-import type { CommandModule } from './command_module';
-import { CommandType } from './command_type';
 import { DynamicallyLoadedCommandRunner } from './dynamically_loaded_command_runner';
 import type {
   IJavaScriptRunContext,
   IRunContext,
   IServices,
   ITabCompleteContext
-} from '../context';
-import { LoadCommandError, RunCommandError } from '../error_exit_code';
-import { JavaScriptInput } from '../io';
-import { Pager } from '../pager';
-import type { IPosixSignalCallback, PosixSignal } from '../posix_signal';
-import { callPosixSignalCallback, setPosixSignalCallback } from '../posix_signal';
-import type { ITabCompleteResult } from '../tab_complete';
+} from '../../context';
+import { LoadCommandError, RunCommandError } from '../../error_exit_code';
+import { JavaScriptInput } from '../../io';
+import { Pager } from '../../pager';
+import type { IPosixSignalCallback, PosixSignal } from '../../posix_signal';
+import { callPosixSignalCallback, setPosixSignalCallback } from '../../posix_signal';
+import type { ITabCompleteResult } from '../../tab_complete';
+import { CommandType } from '../command_type';
+import type { CommandModule } from '../module';
 
-export class JavascriptCommandRunner extends DynamicallyLoadedCommandRunner {
+export class JavaScriptCommandRunner extends DynamicallyLoadedCommandRunner {
   constructor(readonly module: CommandModule) {
     super(module);
   }

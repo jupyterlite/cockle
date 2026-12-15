@@ -14,10 +14,15 @@ export {
   IJavaScriptRunContext,
   IJavaScriptTabCompleteContext
 } from './context';
-export { IShell, IShellManager } from './defs';
+export {
+  IExternalCommand,
+  IExternalTabCompleteResult,
+  IJavaScriptCommand,
+  IShell,
+  IShellManager
+} from './defs';
 export { IDriveFSOptions } from './drive_fs';
 export * from './exit_code';
-export { IExternalCommand, IExternalTabCompleteResult } from './external_command';
 export { ExternalEnvironment } from './external_environment';
 export { ExternalTermios } from './external_termios';
 export { IFileSystem } from './file_system';

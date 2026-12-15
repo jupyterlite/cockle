@@ -1,8 +1,7 @@
-import type { ICommandRunner } from './command_runner';
-import { JavascriptCommandRunner } from './javascript_command_runner';
-import { WasmCommandRunner } from './wasm_command_runner';
-import type { IJavaScriptModule } from '../types/javascript_module';
-import type { IWebAssemblyModule } from '../types/wasm_module';
+import type { IJavaScriptModule } from '../../types/javascript_module';
+import type { IWebAssemblyModule } from '../../types/wasm_module';
+import type { ICommandRunner } from '../runner';
+import { JavaScriptCommandRunner, WasmCommandRunner } from '../runner';
 
 /**
  * A dynamically-loaded command module. This corresponds to a moduleName.js file which may contain
@@ -57,7 +56,7 @@ export abstract class CommandModule {
    * Create the runner for this module, called once when the runner is first needed.
    */
   protected createRunner(): ICommandRunner {
-    return this.wasm ? new WasmCommandRunner(this) : new JavascriptCommandRunner(this);
+    return this.wasm ? new WasmCommandRunner(this) : new JavaScriptCommandRunner(this);
   }
 
   private _runner?: ICommandRunner;
