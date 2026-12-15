@@ -159,7 +159,7 @@ export class CockleConfigCommand extends BuiltinCommand {
     colorByColumn: Map<number, string> | undefined,
     subcommand: CommandSubcommand
   ) {
-    const { commandRegistry, stdout } = context;
+    const { commandRegistry, commandModuleCache, stdout } = context;
     const names = subcommand.positional.strings;
 
     let commandNames = commandRegistry.commandNames(optionsToCommandType(subcommand));
@@ -173,14 +173,19 @@ export class CockleConfigCommand extends BuiltinCommand {
 
     const options = { colorByColumn, sortByColumn: [0] };
     const table = simple ? new Table(options) : new BorderTable(options);
-    table.addHeaderRow(['command', 'module']);
+    table.addHeaderRow(['command', 'module', 'package', 'cached']);
     for (const name of commandNames) {
       const runner = commandRegistry.get(name);
       if (runner === null) {
         // Should never happen.
         throw new GeneralError(`Unknown command '${name}'`);
       }
-      table.addRow([name, runner.moduleName]);
+      table.addRow([
+        name,
+        runner.moduleName,
+        runner.packageName,
+        commandModuleCache.has(runner.packageName, runner.moduleName) ? 'yes' : ''
+      ]);
     }
     table.write(stdout);
   }
