@@ -68,16 +68,13 @@ export function readCommandSubstitution(source: string, start: number): number |
   return new Tokenizer(source, false).scanSubstitution(start + 2).end;
 }
 
-/** Whether the source contains a `$(...)` substitution which is not yet closed. */
-export function hasOpenSubstitution(source: string): boolean {
-  return _runTokenizer(source, false).openSubstitution;
-}
-
 /**
- * Whether the source ends inside a quoted section, so that further input is required.
+ * Whether the source ends inside a quoted section or an unclosed `$(...)` substitution, so that
+ * further input is required.
  */
-export function hasOpenQuote(source: string): boolean {
-  return _runTokenizer(source, false).openQuote !== '';
+export function hasOpenQuoteOrSubstitution(source: string): boolean {
+  const tokenizer = _runTokenizer(source, false);
+  return tokenizer.openQuote !== '' || tokenizer.openSubstitution;
 }
 
 /** The result of scanning a `$(...)` substitution. `end` is the exclusive offset after its

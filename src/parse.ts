@@ -1,13 +1,7 @@
 import type { Aliases } from './aliases';
 import { GeneralError } from './error_exit_code';
 import type { Token } from './tokenize';
-import {
-  hasOpenQuote,
-  hasOpenSubstitution,
-  isHeredocToken,
-  isRedirectToken,
-  tokenize
-} from './tokenize';
+import { hasOpenQuoteOrSubstitution, isHeredocToken, isRedirectToken, tokenize } from './tokenize';
 
 /** Operator joining two commands in a list. */
 export type Separator = '&&' | '||';
@@ -174,7 +168,7 @@ function _createCommandNode(tokens: Token[]): CommandNode {
  * substitution, or are waiting for the end of a here document.
  */
 export function isCommandComplete(source: string, aliases?: Aliases): boolean {
-  if (hasOpenQuote(source) || hasOpenSubstitution(source)) {
+  if (hasOpenQuoteOrSubstitution(source)) {
     return false;
   }
 

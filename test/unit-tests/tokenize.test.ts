@@ -1,7 +1,6 @@
 import { Aliases } from '../../src/aliases';
 import {
-  hasOpenQuote,
-  hasOpenSubstitution,
+  hasOpenQuoteOrSubstitution,
   isHeredocToken,
   isRedirectToken,
   readCommandSubstitution,
@@ -585,10 +584,10 @@ describe('tokenize', () => {
   });
 
   test('should detect open quotes', () => {
-    expect(hasOpenQuote('echo "hello')).toBe(true);
-    expect(hasOpenQuote("echo 'hello")).toBe(true);
-    expect(hasOpenQuote('echo "hello"')).toBe(false);
-    expect(hasOpenQuote('echo hello')).toBe(false);
+    expect(hasOpenQuoteOrSubstitution('echo "hello')).toBe(true);
+    expect(hasOpenQuoteOrSubstitution("echo 'hello")).toBe(true);
+    expect(hasOpenQuoteOrSubstitution('echo "hello"')).toBe(false);
+    expect(hasOpenQuoteOrSubstitution('echo hello')).toBe(false);
   });
 
   test('should detect here document operators', () => {
@@ -882,10 +881,10 @@ describe('command substitution', () => {
   test('should report an unterminated substitution', () => {
     expect(() => tokenize('echo $(date')).toThrow();
     expect(() => tokenize('echo "a $(date"')).toThrow();
-    expect(hasOpenSubstitution('echo $(date')).toBe(true);
-    expect(hasOpenSubstitution('echo $(date)')).toBe(false);
-    expect(hasOpenSubstitution("echo '$(date)'")).toBe(false);
-    expect(hasOpenSubstitution('echo \\$(date')).toBe(false);
+    expect(hasOpenQuoteOrSubstitution('echo $(date')).toBe(true);
+    expect(hasOpenQuoteOrSubstitution('echo $(date)')).toBe(false);
+    expect(hasOpenQuoteOrSubstitution("echo '$(date)'")).toBe(false);
+    expect(hasOpenQuoteOrSubstitution('echo \\$(date')).toBe(false);
     expect(tokenize('echo $(date', false)[1].value).toBe('$(date');
   });
 
