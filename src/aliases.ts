@@ -2,10 +2,6 @@
  * Collection of aliases that are known to a shell.
  */
 export class Aliases extends Map<string, string> {
-  constructor() {
-    super();
-  }
-
   getRecursive(key: string): string | undefined {
     let alias = this.get(key);
     while (alias !== undefined) {

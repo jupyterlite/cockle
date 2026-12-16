@@ -374,6 +374,18 @@ describe('parse', () => {
     expect(isCommandComplete('echo |\\\n')).toBe(false);
   });
 
+  test('should require a closed command substitution to complete', () => {
+    expect(isCommandComplete('echo $(date)')).toBe(true);
+    expect(isCommandComplete('echo "a $(date) b"')).toBe(true);
+    expect(isCommandComplete("echo '$(date)'")).toBe(true);
+    expect(isCommandComplete('echo $(date')).toBe(false);
+    expect(isCommandComplete('echo "a $(date')).toBe(false);
+    expect(isCommandComplete('echo $(echo "$(echo nested)")')).toBe(true);
+    // A ')' in a here document body is content, not the end of the substitution.
+    expect(isCommandComplete('echo "$(cat <<EOF\ninner)\nEOF\n)"')).toBe(true);
+    expect(isCommandComplete('echo "$(cat <<EOF\ninner)\n"')).toBe(false);
+  });
+
   test('should split a redirection from an escaped character', () => {
     // '>\f' redirects to the file 'f', so the escape ends the operator and quotes the target.
     expect(parse('echo >\\f', true)[0].redirects).toEqual([

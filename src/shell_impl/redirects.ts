@@ -1,12 +1,19 @@
 import { GeneralError, unsupportedRedirect } from '../error_exit_code';
-import { expandHeredoc, expandToken, splitToken } from '../expand';
+import type { SubstitutionResult } from '../expand';
+import {
+  expandHeredoc,
+  expandToken,
+  resolveHeredocSubstitutions,
+  resolveSubstitutions,
+  splitToken
+} from '../expand';
 import type { IFileSystem } from '../file_system';
 import type { IInput, IOutput } from '../io';
 import { FileInput, FileOutput, StringInput } from '../io';
 import type { CommandNode } from '../parse';
 import { splitRedirect } from '../tokenize';
 
-export function applyRedirects(
+export async function applyRedirects(
   commandNode: CommandNode,
   input: IInput,
   output: IOutput,
@@ -14,9 +21,11 @@ export function applyRedirects(
   environment: ReadonlyMap<string, string>,
   fileSystem: IFileSystem,
   dummyInput: IInput,
-  dummyOutput: IOutput
-): { input: IInput; output: IOutput; error: IOutput } {
+  dummyOutput: IOutput,
+  substitute: (command: string, input: IInput, error: IOutput) => Promise<SubstitutionResult>
+): Promise<{ input: IInput; output: IOutput; error: IOutput }> {
   if (commandNode.redirects) {
+    const resolve = (source: string) => substitute(source, input, error);
     for (const redirect of commandNode.redirects) {
       // Redirects take effect left to right, so duplicating a file descriptor copies whichever
       // target it points to at that moment. When several redirects target the same descriptor,
@@ -24,13 +33,28 @@ export function applyRedirects(
       const token = redirect.token.value;
       const word = redirect.target.value;
       const { fd, operator } = splitRedirect(token);
+      if (operator === '<<' || operator === '<<-') {
+        const body = redirect.token.heredoc;
+        if (body === undefined) {
+          throw new GeneralError('Here document is incomplete');
+        }
+        const content = redirect.token.quotedDelimiter
+          ? body
+          : expandHeredoc(body, environment, await resolveHeredocSubstitutions(body, resolve));
+        input = new StringInput(content);
+        continue;
+      }
+
+      const resolved = redirect.target.substitutions?.length
+        ? await resolveSubstitutions(redirect.target, resolve)
+        : redirect.target;
 
       // A redirect target is expanded and split as a normal word is: 'OUT=f; echo hi > $OUT'
       // writes to 'f'. A here string is not split, so it keeps its single value.
       const fields =
         operator === '<<<'
-          ? [expandToken(redirect.target, environment)]
-          : splitToken(redirect.target, environment);
+          ? [expandToken(resolved, environment)]
+          : splitToken(resolved, environment);
       if (fields.length !== 1) {
         // bash reports the unexpanded word: 'A="a b"; echo hi > $A' gives '$A: ambiguous redirect'.
         throw new GeneralError(`${word}: ambiguous redirect`);
@@ -69,22 +93,6 @@ export function applyRedirects(
           // '<> file' opens for reading and writing. cockle commands only read from stdin.
           const readWrite: boolean = operator === '<>';
           input = new FileInput(fileSystem, target, readWrite);
-          break;
-        }
-
-        case '<<':
-        case '<<-': {
-          const body: string | undefined = redirect.token.heredoc;
-          if (body === undefined) {
-            // Should not occur as the shell only runs complete commands.
-            throw new GeneralError('Here document is incomplete');
-          }
-          // A quoted delimiter makes the body literal; otherwise it is expanded but not split,
-          // as in bash. Backslash removal within double quotes does not apply here.
-          const content: string = redirect.token.quotedDelimiter
-            ? body
-            : expandHeredoc(body, environment);
-          input = new StringInput(content);
           break;
         }
 
