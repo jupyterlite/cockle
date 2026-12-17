@@ -10,7 +10,8 @@
     "jq": {},
     "lua-static": {
       "modules": {
-        "lua": {}
+        "lua": {},
+        "luac": {}
       }
     },
     "nano": {},
