@@ -51,7 +51,7 @@ describeCoiAndNonCoi('TabCompleter', () => {
 
     test('should include aliases', async ({ page }) => {
       expect(await shellInputsSimple(page, ['l', '\t'])).toMatch(
-        /^l\r\nless {5}ll {7}ln {7}logname {2}ls {7}lua\r\n/
+        /^l\r\nless {5}ll {7}ln {7}logname {2}ls {7}lua {6}luac\r\n/
       );
     });
 

@@ -205,6 +205,16 @@ export class WasmCommandRunner extends DynamicallyLoadedCommandRunner {
             const sharedFS = fileSystem.FS;
             const PROXYFS = module.PROXYFS ?? fileSystem.PROXYFS;
 
+            // Emscripten's PROXYFS has no `dup`, so a duplicated stream shares the stream of the
+            // shared file system with the original, and closing either of them closes it for both.
+            // If so, give each duplicate its own stream so that `dup`, `dup2` and `freopen` work on
+            // proxied files, such as `lua` reopening a bytecode file to read it as binary.
+            if (PROXYFS.stream_ops.dup === undefined) {
+              PROXYFS.stream_ops.dup = (stream: any) => {
+                stream.nfd = sharedFS.dupStream(stream.nfd);
+              };
+            }
+
             // Proxy directories from shared file system into wasm command file system.
             const excluded = [...SharedFS.WASM_DIRECTORIES_NOT_SHARED, '/..', '/.'];
             const dirsToProxy = (sharedFS.readdir('/') as string[])
