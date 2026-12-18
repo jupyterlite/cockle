@@ -1,3 +1,4 @@
+import type { IHistoryEvents } from './history_expansion';
 import type { IOutput } from './io/output';
 
 /**
@@ -20,6 +21,10 @@ export class History {
       this._history.shift();
     }
     this._history.push(command);
+  }
+
+  get length(): number {
+    return this._history.length;
   }
 
   // Supports negative indexing from end.
@@ -64,6 +69,9 @@ export class History {
       output.write(`${index}  ${this._history[i]}\n`);
     }
   }
+
+  /** What history expansion remembers: the last search `!?string?`. */
+  expansion: IHistoryEvents['expansion'] = {};
 
   private _history: string[] = [];
   private _current: number | null = null;
