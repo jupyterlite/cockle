@@ -44,7 +44,7 @@ describeCoiAndNonCoi('base32 command', () => {
 
   test('should decode ignoring garbage', async ({ page }) => {
     expect(
-      await shellLineSimple(page, 'echo "INXW!45DFNZ2HGIDPMYQHI2DFEBTGS3DF" | base32 -di')
+      await shellLineSimple(page, "echo 'INXW!45DFNZ2HGIDPMYQHI2DFEBTGS3DF' | base32 -di")
     ).toMatch('\r\nContents of the file\r\n');
   });
 

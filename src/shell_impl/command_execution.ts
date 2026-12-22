@@ -12,6 +12,8 @@ import { ExitCode } from '../exit_code';
 import type { SubstitutionResult } from '../expand';
 import { expandAssignment, resolveSubstitutions, splitTokenFields } from '../expand';
 import { History } from '../history';
+import type { IHistoryExpansion } from '../history_expansion';
+import { expandHistory, HistoryExpansionError } from '../history_expansion';
 import type { IInput, IOutput } from '../io';
 import { Pipe, TerminalInput, TerminalOutput } from '../io';
 import { CommandNode, parse, PipeNode } from '../parse';
@@ -33,23 +35,11 @@ export class CommandExecutor {
     private readonly _host: ICommandExecutorHost
   ) {}
 
-  async runCommands(cmdText: string): Promise<void> {
+  async runCommands(line: string): Promise<void> {
     this._commandListStopped = false;
-    if (cmdText.startsWith('!')) {
-      // Get command from history and run that.
-      const index = parseInt(cmdText.slice(1));
-      const possibleCmd = this._runContext.history.at(index);
-      if (possibleCmd === null) {
-        // Does not set exit code.
-        let text = '!' + index + ': event not found';
-        if (this._options.color) {
-          text = ansi.styleBoldRed + text + ansi.styleReset;
-        }
-        this._host.output(`${text}\n`);
-        await this._host.outputPrompt();
-        return;
-      }
-      cmdText = possibleCmd;
+    const cmdText = this._expandHistory(line);
+    if (cmdText === undefined) {
+      return;
     }
 
     await this._options.enableBufferedStdinCallback(true);
@@ -76,6 +66,35 @@ export class CommandExecutor {
       this._options.termios.setDefault();
       await this._options.enableBufferedStdinCallback(false);
     }
+  }
+
+  /**
+   * Replace the history events in a line that is typed at the prompt, if that is on, showing the
+   * line that results as bash does. The history keeps that line.
+   * @returns The line to run, or undefined if there is nothing to run: the line is not valid and
+   * is not added to the history.
+   */
+  private _expandHistory(line: string): string | undefined {
+    const { history } = this._runContext;
+    let expanded: IHistoryExpansion;
+    try {
+      expanded = expandHistory(line, history);
+    } catch (error) {
+      if (!(error instanceof HistoryExpansionError)) {
+        throw error;
+      }
+      // Does not set exit code.
+      const text = this._options.color
+        ? ansi.styleBoldRed + error.message + ansi.styleReset
+        : error.message;
+      this._host.output(`${text}\n`);
+      return undefined;
+    }
+    if (!expanded.changed) {
+      return line;
+    }
+    this._host.output(`${expanded.text}\n`);
+    return expanded.text;
   }
 
   /** Execute an already submitted command list without changing history, prompts or terminal IO. */

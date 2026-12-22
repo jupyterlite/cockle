@@ -78,8 +78,8 @@ describeCoiAndNonCoi('history', () => {
 
   test('should rerun commands using !index syntax, negative and positive', async ({ page }) => {
     const output = await shellLineSimpleN(page, ['cat a', 'echo hello', 'ls', '!-2', '!1']);
-    expect(output[3]).toMatch(/^!-2\r\nhello\r\n/);
-    expect(output[4]).toMatch(/^!1\r\nhello\r\n/);
+    expect(output[3]).toMatch(/^!-2\r\necho hello\r\nhello\r\n/);
+    expect(output[4]).toMatch(/^!1\r\necho hello\r\nhello\r\n/);
   });
 
   test('should handle !index out of bounds', async ({ page }) => {

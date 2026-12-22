@@ -43,13 +43,13 @@ describeCoiAndNonCoi('base64 command', () => {
   });
 
   test('should decode ignoring garbage', async ({ page }) => {
-    expect(await shellLineSimple(page, 'echo "T!W@F#u" | base64 -di')).toMatch('\r\nMan\r\n');
+    expect(await shellLineSimple(page, "echo 'T!W@F#u' | base64 -di")).toMatch('\r\nMan\r\n');
   });
 
   test('should error on invalid input', async ({ page }) => {
     const output = await page.evaluate(async () => {
       const { shell, output } = await globalThis.cockle.shellSetupSimple();
-      await shell.inputLine('echo "T!W@F#u" | base64 -d');
+      await shell.inputLine("echo 'T!W@F#u' | base64 -d");
       return [await shell.exitCode(), output.textAndClear()];
     });
     expect(output[0]).toBe(1);
